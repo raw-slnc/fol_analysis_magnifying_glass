@@ -20,7 +20,7 @@ In planning spur roads and machine trails in a forest, the water running down to
 - **Values**: peak, mean and total flow for the design storm, the catchment area and the time of concentration, and the share of the cell where the most water gathers (A ÷ B)
 - **Hollows that hinder the flow**: the water is let through the hollows of the DEM, as it gets through by ways the DEM does not show; the number of hollows it passes and the water passing them (included in the values) are shown
 - **Records**: measured spots are recorded in a GeoPackage, one layer per road line or per kind, and looked back at one by one in the Records tab
-- **Export**: the records of a layer as a PDF of cards (one spot a page), and a print layout with a map of all the spots
+- **Export**: the records of a layer as a PDF of cards (three spots a sheet), and a print layout with a map of all the spots
 - **For FOL users**: the layers of an analysis of Forestry Operations Lite can be chosen as they are; the DEM and the rain settings of that analysis are used
 - **A glass only for looking**: from the Raster menu, the glass shows the map magnified, without measuring
 - **English / Japanese** user interface, switched with a button
@@ -87,7 +87,7 @@ FOL analysis magnifying glass は、山林において任意の地点にあつ�
 - **値**：設計の降雨でのピーク・平均・総量、集水面積と到達時間、最も水が集まるセルの割合（A÷B）
 - **流量を妨げる窪地**：窪地は DEM に見えない経路で水が抜けるものとして通過させ、その数と、通過して来る水の量（値に含む）を示す
 - **記録**：測った地点を GeoPackage に記録する（路線ごと・種類ごとにレイヤー）。「記録」タブで1点ずつ見返せる
-- **エクスポート**：レイヤーの記録を、カードの PDF（1点1ページ）と、全点の地図の印刷レイアウトにする
+- **エクスポート**：レイヤーの記録を、カードの PDF（1枚に3点）と、全点の地図の印刷レイアウトにする
 - **FOL を使っている場合**：Forestry Operations Lite の解析のレイヤーをそのまま選べる。その解析の DEM と降雨の設定を使う
 - **見るだけのめがね**：ラスタメニューから、計測なしで地図を拡大して見るめがねを出せる
 - **英語／日本語**の画面。ボタンで切り替え

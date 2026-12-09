@@ -861,9 +861,9 @@ class StatusWindow(QDialog):
             set_text(self.recordNames[key], en, ja)
         set_text(self.exportButton, "Export…", "エクスポート…")
         self.exportButton.setToolTip(tr(
-            "The cards of all the points of the layer as a PDF (one point "
-            "a page), and a print layout with a map of all the points.",
-            "レイヤーの全点のカードを PDF に書き出し（1点1ページ）、全点が"
+            "The cards of all the points of the layer as a PDF (three points "
+            "a sheet), and a print layout with a map of all the points.",
+            "レイヤーの全点のカードを PDF に書き出し（1枚に3点）、全点が"
             "収まる地図の印刷レイアウトを開きます。"))
         for key in ("breaks", "passed"):
             self.recordNames[key].setToolTip(tr(*HINDERED_NOTE))
@@ -1789,8 +1789,8 @@ class StatusWindow(QDialog):
             self._focus_record(point)
 
     def _export(self):
-        """The cards of all the points of the layer as a PDF (one point a
-        page), then a print layout with a map of all the points (the layer
+        """The cards of all the points of the layer as a PDF (three points a
+        sheet), then a print layout with a map of all the points (the layer
         is added to the project when it is not there)."""
         name = self.layerCombo.currentText().strip()
         if not self.records or not self.gpkgPath or not name:

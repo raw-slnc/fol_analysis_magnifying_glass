@@ -13,12 +13,23 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsFeature,
     QgsGeometry,
+    QgsMarkerSymbol,
     QgsPointXY,
     QgsProject,
+    QgsSingleSymbolRenderer,
     QgsVectorLayer,
 )
 
+from qgis.PyQt.QtWidgets import QApplication
+
 from .core.gdal_scope import exceptions
+from .export import label_numbers
+
+# The marker of the points of a layer placed in the project.
+POINT_SIZE_MM = 1.5
+POINT_FILL = "#db1e2a"
+POINT_STROKE = "#ffffff"
+POINT_STROKE_MM = 0.2
 
 # (name, OGR type). The order is the order of the columns.
 FIELDS = [
@@ -103,15 +114,38 @@ def find_project_layer(path, name):
     return None
 
 
+def style_points(layer):
+    """The marker of the points: a red circle, 1.5 mm, with a white rim."""
+    symbol = QgsMarkerSymbol.createSimple({
+        "name": "circle",
+        "size": str(POINT_SIZE_MM),
+        "size_unit": "MM",
+        "color": POINT_FILL,
+        "outline_color": POINT_STROKE,
+        "outline_width": str(POINT_STROKE_MM),
+        "outline_width_unit": "MM",
+    })
+    layer.setRenderer(QgsSingleSymbolRenderer(symbol))
+
+
 def project_layer(path, name):
-    """The project's layer for path|name, added to the project if missing."""
+    """The project's layer for path|name, added to the project if missing
+    at the top of the layer tree (its points drawn as red circles,
+    labelled with their numbers, "No. 3"; a layer already in the project
+    keeps its own style and place)."""
     layer = find_project_layer(path, name)
     if layer is not None:
         return layer
     layer = QgsVectorLayer(f"{path}|layername={name}", name, "ogr")
     if not layer.isValid():
         raise RuntimeError("The GeoPackage layer could not be opened.")
-    QgsProject.instance().addMapLayer(layer)
+    style_points(layer)
+    label_numbers(layer, QApplication.font().family())
+    # At the top of the layer tree, not where QGIS would insert it (above
+    # the layer chosen in the panel).
+    project = QgsProject.instance()
+    project.addMapLayer(layer, False)
+    project.layerTreeRoot().insertLayer(0, layer)
     return layer
 
 

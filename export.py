@@ -1,26 +1,32 @@
 # -*- coding: utf-8 -*-
 """Exports of the Records tab.
 
-The cards of every point as a PDF (one point a page), and a print layout of
-QGIS whose map shows all the points (opened for the user to finish).
+The cards of every point as a PDF (three points a sheet), and a print layout of
+QGIS whose map shows all the points, with a scale bar and the sources of
+the layers drawn on it (opened for the user to finish).
 """
+
+import re
 
 from qgis.core import (
     Qgis,
     QgsCoordinateTransform,
+    QgsCsException,
     QgsLayoutItemLabel,
     QgsLayoutItemMap,
     QgsLayoutItemPage,
+    QgsLayoutItemScaleBar,
     QgsLayoutPoint,
     QgsLayoutSize,
     QgsPalLayerSettings,
     QgsPrintLayout,
     QgsProject,
     QgsRectangle,
+    QgsTextBufferSettings,
     QgsTextFormat,
     QgsVectorLayerSimpleLabeling,
 )
-from qgis.PyQt.QtCore import QMarginsF, QRectF, Qt
+from qgis.PyQt.QtCore import QMarginsF, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import (
     QColor,
     QFont,
@@ -32,15 +38,23 @@ from qgis.PyQt.QtGui import (
     QPen,
 )
 
+from .i18n import tr
+
 # ── the PDF of the cards ──
 
 PDF_DPI = 300
 MARGIN_MM = 15.0
-CARD_GAP_MM = 5.0
-CARD_PAD_MM = 4.0
+CARD_GAP_MM = 3.0
+CARD_PAD_MM = 3.0
+CARD_NAME_GAP_MM = 4.0
+ROW_GAP_MM = 1.0
+POINTS_A_SHEET = 3
+POINT_GAP_MM = 6.0
+TITLE_GAP_MM = 3.0
 TEXT_PT = 10.0
+MIN_TEXT_PT = 6.0
 HEAD_PT = 11.0
-TITLE_PT = 16.0
+TITLE_PT = 13.0
 NOTE_PT = 8.5
 CARD_BORDER = QColor(195, 194, 193)
 NAME_COLOR = QColor(85, 85, 85)
@@ -60,12 +74,14 @@ def _font(family, pt, bold=False):
 
 
 def write_cards_pdf(path, family, heading, pages):
-    """Write the cards of the points to path (A4, one point a page).
+    """Write the cards of the points to path (A4, three points a sheet).
 
-    heading: the lines at the top of every page (plugin, layer, file).
+    heading: the lines at the top of every sheet (plugin, layer, file).
     pages: one per point: {"title": "No. 3  (3 / 12)",
     "cards": [[head, [(name, value, warn)]], ...] (two by two, in reading
     order), "footer": (left, right)}.
+    Every value stays on one line: the text of all the cards is made
+    smaller, the same for all, when a value would not fit its card.
     """
     writer = QPdfWriter(path)
     writer.setResolution(PDF_DPI)
@@ -77,120 +93,178 @@ def write_cards_pdf(path, family, heading, pages):
     if not painter.isActive():
         raise OSError(path)
     try:
-        for i, page in enumerate(pages):
+        width = (writer.width() - _mm(writer, CARD_GAP_MM)) / 2.0
+        size = _text_size(writer, family, pages, width)
+        for i in range(0, len(pages), POINTS_A_SHEET):
             if i:
                 writer.newPage()
-            _draw_page(painter, writer, family, heading, page)
+            _draw_sheet(painter, writer, family, size, heading,
+                        pages[i:i + POINTS_A_SHEET])
     finally:
         painter.end()
 
 
-def _draw_page(p, writer, family, heading, page):
+def _text_size(writer, family, pages, width):
+    """The size [pt] of the text of the cards: TEXT_PT, or smaller so that
+    the widest value of every card fits on its line."""
+    pad = _mm(writer, CARD_PAD_MM)
+    gap = _mm(writer, CARD_NAME_GAP_MM)
+    metrics = QFontMetricsF(_font(family, TEXT_PT), writer)
+    scale = 1.0
+    for page in pages:
+        for card in page["cards"]:
+            names = max((metrics.horizontalAdvance(name)
+                         for name, _v, _w in card[1]), default=0.0)
+            values = max((metrics.horizontalAdvance(value)
+                          for _n, value, _w in card[1]), default=0.0)
+            need = names + values
+            room = width - 2 * pad - gap
+            if need > room > 0:
+                scale = min(scale, room / need)
+    # A little room for the rounding of the smaller font.
+    return max(MIN_TEXT_PT, TEXT_PT * scale * (0.98 if scale < 1 else 1.0))
+
+
+def _draw_sheet(p, writer, family, size, heading, pages):
     area = QRectF(0, 0, writer.width(), writer.height())
-    y = 0.0
     note = _font(family, NOTE_PT)
     p.setFont(note)
     p.setPen(NOTE_COLOR)
     line = QFontMetricsF(note, writer).height()
+    y = 0.0
     for text in heading:
-        p.drawText(QRectF(0, y, area.width(), line),
-                   Qt.AlignmentFlag.AlignLeft, text)
+        _line(p, writer, note, QRectF(0, y, area.width(), line), text)
         y += line
     y += _mm(writer, 4)
+    # The points at the tops of equal parts of the rest of the sheet (or
+    # one after the other when a point is taller than its part), a dashed
+    # line between them (where the sheet may be cut), halfway between the
+    # bottom of the one and the top of the next.
+    part = (area.height() - y) / POINTS_A_SHEET
+    y0 = y
+    for i, page in enumerate(pages):
+        if i:
+            top = max(y + _mm(writer, POINT_GAP_MM), y0 + part)
+            mid = (y + top) / 2.0
+            p.setPen(QPen(CARD_BORDER, _mm(writer, 0.2),
+                          Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(0, mid), QPointF(area.width(), mid))
+            y = top
+        y0 = y
+        y = _draw_point(p, writer, family, size, page, area.width(), y)
+
+
+def _draw_point(p, writer, family, size, page, width, y):
+    """Draw the title, the cards and the footer of a point from y down;
+    returns the y below them."""
     title = _font(family, TITLE_PT, bold=True)
     p.setFont(title)
     p.setPen(Qt.GlobalColor.black)
     t_h = QFontMetricsF(title, writer).height()
-    p.drawText(QRectF(0, y, area.width(), t_h),
-               Qt.AlignmentFlag.AlignLeft, page["title"])
-    y += t_h + _mm(writer, 5)
+    _line(p, writer, title, QRectF(0, y, width, t_h), page["title"])
+    y += t_h + _mm(writer, TITLE_GAP_MM)
 
     gap = _mm(writer, CARD_GAP_MM)
-    width = (area.width() - gap) / 2.0
+    card_w = (width - gap) / 2.0
     cards = page["cards"]
     for row in range(0, len(cards), 2):
         pair = cards[row:row + 2]
-        heights = [_card_height(p, writer, family, card, width)
-                   for card in pair]
-        height = max(heights)
+        height = max(_card_height(writer, family, size, card)
+                     for card in pair)
         for col, card in enumerate(pair):
-            _draw_card(p, writer, family, card,
-                       QRectF(col * (width + gap), y, width, height))
+            _draw_card(p, writer, family, size, card,
+                       QRectF(col * (card_w + gap), y, card_w, height))
         y += height + gap
 
+    note = _font(family, NOTE_PT)
+    line = QFontMetricsF(note, writer).height()
     left, right = page["footer"]
-    p.setFont(note)
     p.setPen(NOTE_COLOR)
-    p.drawText(QRectF(0, y, area.width() / 2.0, line),
-               Qt.AlignmentFlag.AlignLeft, left)
-    p.drawText(QRectF(area.width() / 2.0, y, area.width() / 2.0, line),
-               Qt.AlignmentFlag.AlignRight, right)
+    right_w = min(QFontMetricsF(note, writer).horizontalAdvance(right),
+                  width / 2.0)
+    _line(p, writer, note, QRectF(0, y, width - right_w - gap, line), left)
+    _line(p, writer, note, QRectF(width - right_w, y, right_w, line), right,
+          Qt.AlignmentFlag.AlignRight)
+    return y + line
 
 
-def _card_columns(p, writer, family, card, width):
-    """(x of the values, width of the values) inside a card."""
+def _line(p, writer, font, rect, text, align=Qt.AlignmentFlag.AlignLeft):
+    """text on one line in rect, cut short with "..." when too long."""
+    p.setFont(font)
+    text = QFontMetricsF(font, writer).elidedText(
+        text, Qt.TextElideMode.ElideMiddle, rect.width())
+    p.drawText(rect, int(align) | int(Qt.AlignmentFlag.AlignVCenter), text)
+
+
+def _card_height(writer, family, size, card):
     pad = _mm(writer, CARD_PAD_MM)
-    metrics = QFontMetricsF(_font(family, TEXT_PT), writer)
-    names = max((metrics.horizontalAdvance(name) for name, _v, _w in card[1]),
-                default=0.0)
-    x = pad + names + _mm(writer, 4)
-    return x, width - x - pad
+    head = QFontMetricsF(_font(family, HEAD_PT, bold=True), writer).height()
+    line = QFontMetricsF(_font(family, size), writer).height()
+    rows = len(card[1])
+    return (pad + head + _mm(writer, 2) + rows * line
+            + max(rows - 1, 0) * _mm(writer, ROW_GAP_MM) + pad)
 
 
-def _wrapped_height(writer, font, text, width):
-    rect = QFontMetricsF(font, writer).boundingRect(
-        QRectF(0, 0, width, 1e6), int(Qt.TextFlag.TextWordWrap), text)
-    return rect.height()
-
-
-def _card_height(p, writer, family, card, width):
-    pad = _mm(writer, CARD_PAD_MM)
-    head = _font(family, HEAD_PT, bold=True)
-    text = _font(family, TEXT_PT)
-    x, w = _card_columns(p, writer, family, card, width)
-    height = pad + QFontMetricsF(head, writer).height() + _mm(writer, 2)
-    for _name, value, _warn in card[1]:
-        height += _wrapped_height(writer, text, value, w) + _mm(writer, 1.5)
-    return height + pad
-
-
-def _draw_card(p, writer, family, card, rect):
+def _draw_card(p, writer, family, size, card, rect):
     pad = _mm(writer, CARD_PAD_MM)
     radius = _mm(writer, 2)
     p.setPen(QPen(CARD_BORDER, _mm(writer, 0.3)))
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.drawRoundedRect(rect, radius, radius)
     head = _font(family, HEAD_PT, bold=True)
-    text = _font(family, TEXT_PT)
+    text = _font(family, size)
     y = rect.top() + pad
-    p.setFont(head)
     p.setPen(Qt.GlobalColor.black)
     h = QFontMetricsF(head, writer).height()
-    p.drawText(QRectF(rect.left() + pad, y, rect.width() - 2 * pad, h),
-               Qt.AlignmentFlag.AlignLeft, card[0])
+    _line(p, writer, head,
+          QRectF(rect.left() + pad, y, rect.width() - 2 * pad, h), card[0])
     y += h + _mm(writer, 2)
-    x, w = _card_columns(p, writer, family, card, rect.width())
-    p.setFont(text)
+    metrics = QFontMetricsF(text, writer)
+    names = max((metrics.horizontalAdvance(name) for name, _v, _w in card[1]),
+                default=0.0)
+    x = pad + names + _mm(writer, CARD_NAME_GAP_MM)
+    w = rect.width() - x - pad
+    line = metrics.height()
     for name, value, warn in card[1]:
-        vh = _wrapped_height(writer, text, value, w)
         p.setPen(NAME_COLOR)
-        p.drawText(QRectF(rect.left() + pad, y, x - pad, vh),
-                   Qt.AlignmentFlag.AlignLeft, name)
+        _line(p, writer, text, QRectF(rect.left() + pad, y, x - pad, line),
+              name)
         p.setPen(WARN_COLOR if warn else Qt.GlobalColor.black)
-        p.drawText(QRectF(rect.left() + x, y, w, vh),
-                   int(Qt.AlignmentFlag.AlignLeft) |
-                   int(Qt.TextFlag.TextWordWrap), value)
-        y += vh + _mm(writer, 1.5)
+        _line(p, writer, text, QRectF(rect.left() + x, y, w, line), value)
+        y += line + _mm(writer, ROW_GAP_MM)
 
 
 # ── the print layout of the map ──
 
 LAYOUT_MARGIN_MM = 10.0
 LAYOUT_TITLE_MM = 10.0
+# The strip below the map for the sources of the layers drawn on it.
+LAYOUT_CREDITS_MM = 6.0
+CREDITS_PT = 7.0
+# The labels of the numbers of the points on the map.
+LABEL_PT = 9.0
+LABEL_DIST_MM = 1.2
+LABEL_BUFFER_MM = 0.6
+# The scale bar inside the map, at its lower left.
+SCALEBAR_INSET_MM = 4.0
 # Room round the points on the map (a share of their spread), and the least
 # size of the map's extent [m] (one point alone has no spread).
 MAP_PAD = 0.15
 MAP_MIN_M = 200.0
+# Sources known from the address of a layer, for layers whose metadata has
+# no rights: (part of the address, English, Japanese).
+KNOWN_SOURCES = (
+    ("openstreetmap.org", "© OpenStreetMap contributors",
+     "© OpenStreetMap contributors"),
+    ("cyberjapandata.gsi.go.jp",
+     "GSI Tiles (Geospatial Information Authority of Japan)",
+     "地理院タイル（国土地理院）"),
+    ("maps.gsi.go.jp",
+     "GSI Tiles (Geospatial Information Authority of Japan)",
+     "地理院タイル（国土地理院）"),
+)
+
+SOURCE_PREFIX = re.compile(r"^(出典|sources?)\s*[:：]\s*", re.IGNORECASE)
 
 
 def unique_layout_name(base):
@@ -203,16 +277,35 @@ def unique_layout_name(base):
 
 
 def label_numbers(layer, family):
-    """Label the points with their numbers (the "no" field)."""
+    """Label the points with their numbers (the "no" field) as on the
+    cards of the PDF: "No. 3"."""
     settings = QgsPalLayerSettings()
-    settings.fieldName = "no"
-    settings.isExpression = False
+    settings.fieldName = "'No. ' || \"no\""
+    settings.isExpression = True
+    # Cartographic placement, the distance from the edge of the marker
+    # (not its centre), so that the label and its buffer stay off the
+    # point whatever the size of the marker.
+    settings.placement = Qgis.LabelPlacement.OrderedPositionsAroundPoint
+    settings.offsetType = Qgis.LabelOffsetType.FromSymbolBounds
+    # Right of the point first, so that a label next to another point is
+    # not read as that point's: QGIS's own order puts top left second.
+    position = Qgis.LabelPredefinedPointPosition
+    point = settings.pointSettings()
+    point.setPredefinedPositionOrder([
+        position.MiddleRight, position.TopRight, position.BottomRight,
+        position.TopSlightlyRight, position.BottomSlightlyRight,
+        position.MiddleLeft, position.TopLeft, position.BottomLeft])
+    settings.setPointSettings(point)
+    settings.dist = LABEL_DIST_MM
+    settings.distUnits = Qgis.RenderUnit.Millimeters
     text = QgsTextFormat()
-    text.setFont(_font(family, 10, bold=True))
-    text.setSize(10)
-    buffer = text.buffer()
+    text.setFont(_font(family, LABEL_PT, bold=True))
+    text.setSize(LABEL_PT)
+    # A buffer of its own: the one text.buffer() gives is not taken back.
+    buffer = QgsTextBufferSettings()
     buffer.setEnabled(True)
-    buffer.setSize(1.0)
+    buffer.setSize(LABEL_BUFFER_MM)
+    buffer.setSizeUnit(Qgis.RenderUnit.Millimeters)
     buffer.setColor(QColor(255, 255, 255))
     text.setBuffer(buffer)
     settings.setFormat(text)
@@ -222,8 +315,10 @@ def label_numbers(layer, family):
 
 
 def map_layout(layer, name, title, family):
-    """A print layout (A4 landscape) with a title and a map showing all the
-    points of layer, added to the project. Returns the layout."""
+    """A print layout (A4 landscape) with a title, a map showing all the
+    points of layer (a scale bar at its lower left) and, below it, the
+    sources of the layers drawn on the map; added to the project. Returns
+    the layout."""
     project = QgsProject.instance()
     layout = QgsPrintLayout(project)
     layout.initializeDefaults()
@@ -232,6 +327,7 @@ def map_layout(layer, name, title, family):
     page.setPageSize("A4", QgsLayoutItemPage.Orientation.Landscape)
     size = page.pageSize()
     mm = Qgis.LayoutUnit.Millimeters
+    width = size.width() - 2 * LAYOUT_MARGIN_MM
 
     label = QgsLayoutItemLabel(layout)
     label.setText(title)
@@ -241,21 +337,104 @@ def map_layout(layer, name, title, family):
     label.setTextFormat(text)
     layout.addLayoutItem(label)
     label.attemptMove(QgsLayoutPoint(LAYOUT_MARGIN_MM, LAYOUT_MARGIN_MM, mm))
-    label.attemptResize(QgsLayoutSize(
-        size.width() - 2 * LAYOUT_MARGIN_MM, LAYOUT_TITLE_MM, mm))
+    label.attemptResize(QgsLayoutSize(width, LAYOUT_TITLE_MM, mm))
 
     item = QgsLayoutItemMap(layout)
     layout.addLayoutItem(item)
     top = LAYOUT_MARGIN_MM + LAYOUT_TITLE_MM + 2.0
+    bottom = size.height() - LAYOUT_MARGIN_MM - LAYOUT_CREDITS_MM
     item.attemptMove(QgsLayoutPoint(LAYOUT_MARGIN_MM, top, mm))
-    item.attemptResize(QgsLayoutSize(
-        size.width() - 2 * LAYOUT_MARGIN_MM,
-        size.height() - top - LAYOUT_MARGIN_MM, mm))
+    item.attemptResize(QgsLayoutSize(width, bottom - top, mm))
     item.setFrameEnabled(True)
     item.setCrs(project.crs())
-    item.zoomToExtent(_points_extent(layer, project))
+    extent = _points_extent(layer, project)
+    item.zoomToExtent(extent)
+
+    _scale_bar(layout, item, LAYOUT_MARGIN_MM, bottom)
+
+    credits = map_credits(project, item.extent())
+    if credits:
+        source = QgsLayoutItemLabel(layout)
+        source.setText(tr("Sources: ", "出典：") + " / ".join(credits))
+        text = QgsTextFormat()
+        text.setFont(_font(family, CREDITS_PT))
+        text.setSize(CREDITS_PT)
+        text.setColor(NOTE_COLOR)
+        source.setTextFormat(text)
+        source.setVAlign(Qt.AlignmentFlag.AlignVCenter)
+        layout.addLayoutItem(source)
+        source.attemptMove(QgsLayoutPoint(LAYOUT_MARGIN_MM, bottom, mm))
+        source.attemptResize(QgsLayoutSize(width, LAYOUT_CREDITS_MM, mm))
     project.layoutManager().addLayout(layout)
     return layout
+
+
+def _scale_bar(layout, item, left, bottom):
+    """A scale bar in metres inside the map item, at its lower left: two
+    segments left of 0 and four right of it, 1.5 mm high, on a white
+    backing."""
+    bar = QgsLayoutItemScaleBar(layout)
+    bar.setStyle("Single Box")
+    bar.setLinkedMap(item)
+    bar.applyDefaultSize()
+    bar.setUnits(Qgis.DistanceUnit.Meters)
+    bar.setUnitLabel("m")
+    bar.setNumberOfSegments(4)
+    bar.setNumberOfSegmentsLeft(2)
+    bar.setHeight(1.5)
+    bar.setBackgroundEnabled(True)
+    bar.setBackgroundColor(QColor(255, 255, 255, 220))
+    bar.setBoxContentSpace(1.5)
+    layout.addLayoutItem(bar)
+    bar.refreshItemSize()
+    height = bar.sizeWithUnits().height()
+    bar.attemptMove(QgsLayoutPoint(
+        left + SCALEBAR_INSET_MM, bottom - SCALEBAR_INSET_MM - height,
+        Qgis.LayoutUnit.Millimeters))
+
+
+def map_credits(project, extent):
+    """The sources of the layers drawn on the map (shown in the layer tree,
+    over extent in the project's CRS): the rights of their metadata, or
+    the source known from their address. Each once, in the order of the
+    layer tree."""
+    credits = []
+    for node in project.layerTreeRoot().findLayers():
+        layer = node.layer()
+        if layer is None or not node.isVisible():
+            continue
+        if not _may_draw(layer, project, extent):
+            continue
+        for text in _layer_credits(layer):
+            if text not in credits:
+                credits.append(text)
+    return credits
+
+
+def _may_draw(layer, project, extent):
+    """False only when the layer lies away from extent (a layer that cannot
+    be placed is taken as drawn)."""
+    box = layer.extent()
+    if layer.crs() != project.crs():
+        try:
+            box = QgsCoordinateTransform(
+                layer.crs(), project.crs(), project).transformBoundingBox(box)
+        except QgsCsException:
+            return True
+    return box.isEmpty() or box.intersects(extent)
+
+
+def _layer_credits(layer):
+    # Rights that begin with their own "Source:" (出典：), shown after the
+    # strip's: without it.
+    rights = [SOURCE_PREFIX.sub("", text.strip())
+              for text in layer.metadata().rights() if text.strip()]
+    rights = [text for text in rights if text]
+    if rights:
+        return rights
+    source = layer.source()
+    return [tr(en, ja) for part, en, ja in KNOWN_SOURCES
+            if part in source][:1]
 
 
 def _points_extent(layer, project):

@@ -148,7 +148,7 @@
 <ol>
 <li>「GeoPackage…」で、事業計画の GeoPackage を選ぶか、新しい名前を入れて作ります。</li>
 <li>「レイヤー」で記録先を選びます。新しく分けたいとき（別の路線、暗渠と横断排水など）は「新規…」で名前を付けます。</li>
-<li>「記録」を押すと、点が1つ追加され、レイヤーはプロジェクトに読み込まれます。</li>
+<li>「記録」を押すと、点が1つ追加され、レイヤーはプロジェクトに読み込まれます。プロジェクトに無かったレイヤーは、レイヤーパネルの一番上に置き、点を赤い丸（1.5 mm、白の縁）で描いて「No. 番号」のラベル（9 pt、白の縁取り）を付けます。ラベルは点の右を優先し、記号の縁から離して置くので、点を隠しにくくしています。込み合った所で思う位置に出ないときは、QGIS のラベルツールで動かしてください。すでにプロジェクトにあるレイヤーは、場所も見た目も変えません。</li>
 <li>「フォルダで開く」で、記録先の GeoPackage があるフォルダを開けます（GeoPackage を選ぶまでは押せません）。</li>
 </ol>
 <table>
@@ -166,7 +166,8 @@
 <ul>
 <li>「レイヤー」で選んだレイヤーの点を、番号の順に1点ずつ見ます（「計測」タブの「レイヤー」と同じ選択です）。</li>
 <li>左右の矢印で前・次の点へ送ります。最後の点の次は最初の点に、最初の点の前は最後の点に戻ります。点がメイン地図の外にあるときは地図を動かし、点を中央にします。点は赤紫の丸で示し、一瞬光らせます。</li>
-<li>「エクスポート…」は、レイヤーの全点のカードを PDF に書き出します（A4、1点1ページ）。続けて、全点が収まる地図の印刷レイアウトを開くので、仕上げはそこで行います。記録のレイヤーがプロジェクトに無いときは追加します。地図の点には、PDF のページと見比べられるよう、番号のラベル（白の縁取り付き）を付けます。</li>
+<li>「エクスポート…」は、レイヤーの全点のカードを PDF に書き出します（A4、1枚に3点、点の間に切り取り用の点線）。値は折り返さず1行で書き、収まらない値があるときはカード全体の文字を同じだけ小さくします。続けて、全点が収まる地図の印刷レイアウトを開くので、仕上げはそこで行います。記録のレイヤーがプロジェクトに無いときは追加します。地図の点には、PDF と見比べられるよう「No. 番号」のラベルを付けます（記録で置いたときと同じ）。</li>
+<li>印刷レイアウトの地図には、左下に縮尺記号（0 の左に2区切り、右に4区切り）を置きます。地図の下は出典の欄で、作った時点でレイヤーパネルに表示していたレイヤーの出典を書きます。レイヤーのメタデータに権利表記があればそれを、無ければ OpenStreetMap と地理院タイルをアドレスから見分けて書きます。後でレイヤーを入れ替えたときは、出典の欄も直してください。</li>
 <li>このタブのあいだ、めがねは隠れます。「計測」タブに戻ると、また出ます。</li>
 <li>流量は m³/10min（×600）と m³/h（×3600）の両方、集水面積は ha と m² の両方で示します。</li>
 <li>カードの下の行は、左が入力データ、右が記録した日時です。</li>
@@ -300,7 +301,7 @@
 <ol>
 <li>GeoPackage…: choose the GeoPackage of the project plan, or type a new name to create it.</li>
 <li>Layer: where points go. For a new group (another road line, culverts and cross drains, …) use New… and give a name.</li>
-<li>Record adds one point; the layer is loaded into the project.</li>
+<li>Record adds one point; the layer is loaded into the project. A layer not yet in the project is put at the top of the layer tree, its points drawn as red circles (1.5 mm, white rim) labelled "No. n" (9 pt, white outline). The labels go to the right of the points first and keep off the markers, so that they hide no point; where points crowd and a label is not where it should be, move it with QGIS's label tools. A layer already in the project keeps its place and style.</li>
 <li>Open folder opens the folder of the GeoPackage the points are recorded in (it can be pressed once a GeoPackage is chosen).</li>
 </ol>
 <table>
@@ -318,7 +319,8 @@
 <ul>
 <li>The points of the chosen layer, one at a time, in the order of their numbers (the same layer as on the Measure tab).</li>
 <li>The arrows go to the previous or next point; after the last point comes the first again, and before the first the last. When the point is off the main map, the map moves to put it in the middle. The point is marked with a magenta circle and flashes.</li>
-<li>"Export…" writes the cards of all the points of the layer to a PDF (A4, one point a page), then opens a print layout whose map holds all the points, to finish there. When the layer is not in the project it is added. The points are labelled with their numbers (with a white outline), to match the pages of the PDF.</li>
+<li>"Export…" writes the cards of all the points of the layer to a PDF (A4, three points a sheet, a dashed line between them to cut along). Each value is on one line: when one does not fit, the text of all the cards is made smaller alike. Then it opens a print layout whose map holds all the points, to finish there. When the layer is not in the project it is added. The points are labelled "No. n", as when recorded, to match the PDF.</li>
+<li>The map of the print layout has a scale bar at its lower left (two segments left of 0, four right of it). Below the map are the sources of the layers shown in the layer tree when the layout is made: the rights in a layer's metadata, or else OpenStreetMap and GSI tiles told from their addresses. When the layers are changed afterwards, change the sources too.</li>
 <li>The glass is hidden while this tab is open, and comes back on the Measure tab.</li>
 <li>Flows are given in m³/10min (×600) and in m³/h (×3600), the catchment in ha and in m².</li>
 <li>Under the cards: the source at the left, the time of recording at the right.</li>
