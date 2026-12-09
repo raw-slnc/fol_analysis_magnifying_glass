@@ -221,7 +221,7 @@ def _hindered_text(count, total_m3):
     """The comment on the points that hinder the flow (estimated)."""
     return tr(f"The flow is hindered at {count} points; about "
               f"+{_fmt(total_m3)} m³ passing them is taken into account.",
-              f"流量を妨げる点は {count} か所あり、通過量 +{_fmt(total_m3)} "
+              f"流量を妨げるポイントは {count} か所あり、通過量 +{_fmt(total_m3)} "
               "m³ 程度を考慮しています。")
 
 
@@ -369,7 +369,7 @@ CARD_NAMES = {
     "area": ("Area", "集水面積"),
     "tc": ("Tc", "到達時間"),
     "a": ("A (one cell)", "A（1セル）"),
-    "breaks": ("Hindered at", "妨げる点"),
+    "breaks": ("Hindered at", "妨げるポイント"),
     "passed": ("Passing", "通過量"),
     "edge": ("DEM edge", "DEM の端"),
     "rain": ("Rain", "降雨"),

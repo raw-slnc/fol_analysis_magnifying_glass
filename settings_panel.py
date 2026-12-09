@@ -190,7 +190,7 @@ class SettingsPanel(QWidget):
         for key, en, ja, *_rest in RAIN_SPECS:
             set_text(self.spinLabels[key], en, ja)
         self.breakBox.setTitle(tr("Points that hinder the flow",
-                                  "流量を妨げる点"))
+                                  "流量を妨げるポイント"))
         set_text(self.breakLabel, "Count from", "数える大きさ")
         self.breakSpin.setToolTip(tr(
             "A hollow where the D8 flow ends is counted when at least this "
