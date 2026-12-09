@@ -204,27 +204,25 @@ def _fmt(value, digits=4):
     return f"{value:.{digits}g}"
 
 
-def _passed_texts(area_ha, total_m3, short=False):
-    """What would also come if the hindering points were passed: English
-    and Japanese parts (short: for a card)."""
-    en, ja = [], []
-    if area_ha is not None:
-        en.append(f"+{_fmt(area_ha)} ha")
-        ja.append(f"+{_fmt(area_ha)} ha")
+def _passed_text(area_ha, total_m3):
+    """The water passing the hindering points, for a card."""
+    parts = []
     if total_m3 is not None:
-        en.append(f"+{_fmt(total_m3)} m³" if short
-                  else f"about +{_fmt(total_m3)} m³")
-        ja.append(f"+{_fmt(total_m3)} m³" if short
-                  else f"総量 約 +{_fmt(total_m3)} m³")
-    return ", ".join(en), "・".join(ja)
+        parts.append(f"+{_fmt(total_m3)} m³")
+    if area_ha is not None:
+        parts.append(f"{_fmt(area_ha)} ha")
+    if len(parts) == 2:
+        return tr(f"{parts[0]} (from {parts[1]})",
+                  f"{parts[0]}（{parts[1]} 分）")
+    return parts[0] if parts else "-"
 
 
-def _hindered_text(count, area_ha, total_m3):
+def _hindered_text(count, total_m3):
     """The comment on the points that hinder the flow (estimated)."""
-    en, ja = _passed_texts(area_ha, total_m3)
-    return tr(f"The flow is hindered at {count} points (if passed: {en}).",
-              f"設定により流量を妨げる点の反応が {count} か所に出ています"
-              f"（越えれば {ja}）。")
+    return tr(f"The flow is hindered at {count} points; about "
+              f"+{_fmt(total_m3)} m³ passing them is taken into account.",
+              f"流量を妨げる点は {count} か所あり、通過量 +{_fmt(total_m3)} "
+              "m³ 程度を考慮しています。")
 
 
 FOL_NO_DEM_ADVICE = (
@@ -242,13 +240,13 @@ FOL_NO_DEM_ADVICE = (
 
 
 HINDERED_NOTE = (
-    "Hollows where the flow stops in the weakly smoothed DEM, counted "
-    "when at least the set area (Settings tab) stops there. The values "
-    "are estimates: if the water passes them, the catchment and the total "
-    "can grow by this much.",
-    "弱くならした DEM で流れが止まる窪地のうち、止まる面積が設定タブの"
-    "値以上のものです。値は推定で、ここを越えて"
-    "流れれば、集水面積と総量はこの分増える余地があります。")
+    "Hollows where the D8 flow ends in the weakly smoothed DEM, counted "
+    "when at least the set area (Settings tab) drains through them. They "
+    "are taken to drain by ways the DEM does not show: the values include "
+    "the water passing them.",
+    "弱くならした DEM で D8 の流れが行き止まる窪地のうち、そこを通る"
+    "面積が設定タブの値以上のものです。窪地は DEM に見えない経路で抜けると"
+    "考え、値にはそこを通過する水を含めています。")
 
 
 def _over_hours(hours):
@@ -322,9 +320,8 @@ def _record_texts(values):
     breaks = int(_number(v, "breaks") or 0)
     if breaks:
         texts["breaks"] = tr(f"{breaks}", f"{breaks} か所")
-        en, ja = _passed_texts(_number(v, "lost_ha"), _number(v, "lost_m3"),
-                               short=True)
-        texts["passed"] = tr(en, ja) or "-"
+        texts["passed"] = _passed_text(_number(v, "passed_ha"),
+                                       _number(v, "passed_m3"))
     else:
         texts["breaks"] = tr("none", "なし")
         texts["passed"] = "-"
@@ -373,7 +370,7 @@ CARD_NAMES = {
     "tc": ("Tc", "到達時間"),
     "a": ("A (one cell)", "A（1セル）"),
     "breaks": ("Hindered at", "妨げる点"),
-    "passed": ("If passed", "越えれば"),
+    "passed": ("Passing", "通過量"),
     "edge": ("DEM edge", "DEM の端"),
     "rain": ("Rain", "降雨"),
     "runoff": ("Runoff", "流出係数"),
@@ -1347,8 +1344,7 @@ class StatusWindow(QDialog):
         values["ab"].setText(
             f"{_fmt(r['a_peak'])} m³/s · A÷B {r['a_ratio']:.2f}")
         self.hinderLabel.setText(_hindered_text(
-            r["breaks"], r["lost_area_m2"] / 10000.0, r["lost_total_m3"])
-            if r["breaks"] else "")
+            r["breaks"], r["passed_total_m3"]) if r["breaks"] else "")
         if r["reaches_edge"]:
             self.edgeLabel.setText(tr(
                 "The catchment reaches the DEM's edge or NoData: the values "
@@ -1530,8 +1526,10 @@ class StatusWindow(QDialog):
             "directions": tr("Finding the flow directions…",
                              "流れる向きを求めています…"),
             "routing": tr("Following the flow…", "流れをたどっています…"),
-            "hollows": tr("Finding where the flow stops…",
-                          "流れが止まる所を探しています…"),
+            "fill": tr("Letting the water pass the hollows…",
+                       "窪地を水が通過するようにしています…"),
+            "shares": tr("Sharing the flow among the slopes…",
+                         "流れを斜面に分けています…"),
         }
         if stage in stages:
             self._status(stages[stage])
@@ -1678,8 +1676,8 @@ class StatusWindow(QDialog):
             "a_b_ratio": round(r["a_ratio"], 3),
             "tc_min": round(r["tc_h"] * 60.0, 2),
             "breaks": r["breaks"],
-            "lost_ha": r["lost_area_m2"] / 10000.0,
-            "lost_m3": round(r["lost_total_m3"], 1),
+            "passed_ha": r["passed_area_m2"] / 10000.0,
+            "passed_m3": round(r["passed_total_m3"], 1),
             "dem_edge": 1 if r["reaches_edge"] else 0,
             "rain_mmh": rain["rainfall_mmh"],
             "rain_mm": rain["total_mm"],

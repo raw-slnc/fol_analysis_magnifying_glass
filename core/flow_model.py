@@ -1,23 +1,27 @@
 # -*- coding: utf-8 -*-
 """The flow model behind the magnifying glass (numpy only, no QGIS).
 
-The routing follows Forestry Operations Lite (FOL) 2.0 so that the glass reads
-the same flow lines as the FOL map:
+The glass looks at the flow itself, so the water is not stopped in the
+hollows of the DEM: as in the stream formation of Quick Landscape Analysis
+Explorer (QLAE, terrain/valley_flow.py), hollows are taken to drain by ways
+the DEM does not show.
 
-* the DEM is only weakly smoothed (within +-0.0001 m of each height) so that
-  flats made by the height steps of the data drain, while closed hollows stay;
-* D8 single flow direction on that DEM;
-* travel time per cell from slope and a velocity coefficient;
-* a triangular design storm, time-area routing and a Clark linear reservoir.
+* The DEM is weakly smoothed as in Forestry Operations Lite (FOL) 2.0
+  (within +-0.0001 m of each height), so flats made by the height steps of
+  the data drain, while closed hollows stay.
+* Its hollows are then filled (priority flood with a tiny rise across flats,
+  Barnes et al. 2014), as in QLAE.
+* How much of each cell's water reaches the band: multiple flow direction
+  (MFD, Holmgren 1994, as QLAE) on the filled DEM.
+* When it gets there: D8 on the filled DEM, with FOL's travel time per cell
+  from slope and a velocity coefficient.
+* A triangular design storm, time-area routing and a Clark linear reservoir,
+  as FOL.
 
-On top of that the glass adds what a point question needs:
-
-* the water that crosses a band (B) and the most loaded single cell of the
-  band (A);
-* where the flow stops in a closed hollow upstream (points that hinder the
-  flow), found by letting every hollow spill over its lowest pass; they are
-  counted and the area (and water) they hold back is told, nothing is
-  changed in the DEM.
+On top of that the glass tells the points that hinder the flow: hollows of
+the smoothed DEM (D8 ends there) whose water reaches the band only by
+passing them. They are counted, with the water passing them that the
+values include.
 
 The grid is a numpy array with a north-up geotransform (no rotation).
 """
@@ -29,6 +33,13 @@ import numpy as np
 
 # The same weak smoothing as FOL 2.0 (FLOW_DEM_SMOOTHING).
 SMOOTHING = {"half_band_m": 0.0001, "sigma": 1.0, "iterations": 40}
+# Rise across flats and filled hollows [m], so they drain (as QLAE).
+FLAT_RISE = 1e-4
+# MFD: shares of (drop / distance) ^ convergence (as QLAE).
+MFD_CONVERGENCE = 5.0
+# A cell is drawn in the catchment when at least this share of its water
+# reaches the band.
+CATCHMENT_SHARE = 0.5
 # The same Clark storage factor as FOL 2.0 (FLOW_ROUTING_OPTIONS).
 CLARK_K = 0.75
 # The same canopy coefficients as FOL 2.0 (FLOW_CANOPY_COEFFICIENTS).
@@ -201,6 +212,70 @@ def triangular_hyetograph(total_mm, duration_h, i_peak_mmh, peak_frac=0.4,
     inten = np.where(ctr <= tp, up, down)
     inten = np.where(ctr <= base, inten, i_tail)
     return edges, np.clip(inten, 0.0, None).astype(np.float64)
+
+
+# ── filled DEM and MFD (as QLAE's valley flow) ─────────────────────────────
+
+def fill_depressions(dem, check=None):
+    """The DEM with its hollows filled (NaN stays NaN): cells are taken from
+    the edge of the data inwards, the lowest first, and a cell no higher
+    than the one it is reached from is raised just above it (FLAT_RISE), so
+    every cell has a lower neighbour on its way to the edge."""
+    rows, cols = dem.shape
+    filled = np.asarray(dem, dtype=np.float64).ravel().copy()
+    valid = np.isfinite(filled)
+    done = ~valid
+    start = np.flatnonzero(_edge_cells(valid.reshape(rows, cols)).ravel())
+    heap = list(zip(filled[start].tolist(), start.tolist()))
+    heapq.heapify(heap)
+    done[start] = True
+    offsets = [dr * cols + dc for dr, dc, _code, _dist in _D8]
+    col_steps = [dc for _dr, dc, _code, _dist in _D8]
+    pop, push = heapq.heappop, heapq.heappush
+    values = filled.tolist()
+    done_list = done.tolist()
+    total = len(values)
+    count = 0
+    while heap:
+        level, cell = pop(heap)
+        count += 1
+        if check is not None and not count % 200000:
+            check()
+        column = cell % cols
+        for offset, step in zip(offsets, col_steps):
+            other = cell + offset
+            if other < 0 or other >= total or not 0 <= column + step < cols:
+                continue
+            if done_list[other]:
+                continue
+            done_list[other] = True
+            height = values[other]
+            if height <= level:
+                height = level + FLAT_RISE
+                values[other] = height
+            push(heap, (height, other))
+    out = np.array(values, dtype=np.float64).reshape(rows, cols)
+    out[~valid.reshape(rows, cols)] = np.nan
+    return out
+
+
+def mfd_weights(dem, cell_size, convergence=MFD_CONVERGENCE):
+    """The share of each cell's water given to each of its eight neighbours
+    (in the order of _D8): to every lower one, in shares of
+    (drop / distance) ^ convergence (Holmgren 1994). Shape (8, cells)."""
+    rows, cols = dem.shape
+    pad = np.pad(dem, 1, constant_values=np.nan)
+    weights = np.zeros((8, dem.size), dtype=np.float32)
+    with np.errstate(invalid="ignore"):
+        for k, (dr, dc, _code, dist) in enumerate(_D8):
+            other = pad[1 + dr: rows + 1 + dr, 1 + dc: cols + 1 + dc]
+            drop = np.nan_to_num((dem - other) / (cell_size * dist), nan=0.0)
+            weights[k] = (np.where(drop > 0, drop, 0.0)
+                          ** convergence).ravel()
+    total = weights.sum(axis=0)
+    gives = total > 0
+    weights[:, gives] /= total[gives]
+    return weights
 
 
 # ── graph helpers ───────────────────────────────────────────────────────────
@@ -449,32 +524,104 @@ class FlowModel:
         if not self.valid.any():
             raise ValueError("The DEM has no valid cells.")
         self.z = smooth_quantization(dem, check=self._check, **SMOOTHING)
-        self._progress(0.25, "directions")
+        self._progress(0.2, "directions")
+        # D8 on the smoothed DEM, hollows kept: only to tell the points that
+        # hinder the flow.
         self.flow_dir = d8_flow_direction(self.z)
+        valid_flat = self.valid.ravel()
+        self.down = _receivers(self.flow_dir, self.valid)
+        self.edge = _edge_cells(self.valid).ravel()
+        self.offsets, self.donors = _donor_index(self.down)
+        self.term = _terminal_of(self.down, self._check)
         c, v, self.coef_mode = canopy_coefficients(
             dem, dsm, runoff_coef, velocity_coef)
         self.c = (np.full(self.shape, c, dtype=np.float32)
                   if np.isscalar(c) else c)
         self.v = (np.full(self.shape, v, dtype=np.float32)
                   if np.isscalar(v) else v)
-        self.local_tt = travel_time(self.z, self.flow_dir, self.cell, self.v)
-        self._check()
-        valid_flat = self.valid.ravel()
-        self.down = _receivers(self.flow_dir, self.valid)
-        self.edge = _edge_cells(self.valid).ravel()
-        self._tt_flat = self.local_tt.ravel().astype(np.float64)
+        self._c_flat = self.c.ravel().astype(np.float64)
 
-        self._progress(0.5, "routing")
-        self.cum_tt = _accumulate_to_end(
-            np.where(valid_flat, self._tt_flat, np.nan), self.down,
-            self._check)
-        self.offsets, self.donors = _donor_index(self.down)
-        self.term = _terminal_of(self.down, self._check)
-        self._progress(0.65, "hollows")
-        self.down_filled = self._spill_links()
+        self._progress(0.35, "fill")
+        self.zf = fill_depressions(self.z, self._check)
         self._check()
-        self.offsets_f, self.donors_f = _donor_index(self.down_filled)
+        self._progress(0.7, "routing")
+        flow_dir_f = d8_flow_direction(self.zf)
+        self.down_f = _receivers(flow_dir_f, self.valid)
+        self.local_tt = travel_time(self.zf, flow_dir_f, self.cell, self.v)
+        self._tt_flat = np.where(valid_flat, self.local_tt.ravel(),
+                                 np.nan).astype(np.float64)
+        # Speed [m/h] of the water in each cell, for a step to any of the
+        # eight neighbours (the travel time above is for the D8 step).
+        with np.errstate(invalid="ignore", divide="ignore"):
+            self._speed = (np.where(np.isin(flow_dir_f, _DIAGONAL_CODES),
+                                    self.cell * 1.4142, self.cell)
+                           / self.local_tt).ravel()
+        self._k_dist = np.array([self.cell * dist for *_r, dist in _D8])
+        self._check()
+        self._progress(0.85, "shares")
+        self.mfd = mfd_weights(self.zf, self.cell)
+        cols = self.shape[1]
+        self._k_off = np.array([dr * cols + dc for dr, dc, *_r in _D8],
+                               dtype=np.int64)
+        self._levels()
+        self._progress(0.92, "throughput")
+        self._throughput()
         self._progress(1.0, "done")
+
+    # ── order of the flow (MFD) ──
+
+    def _donors_of(self, cells):
+        """(donor, k) pairs: donor gives to one of cells in direction k."""
+        donors, ks = [], []
+        for k in range(8):
+            j = cells - self._k_off[k]
+            j = j[(j >= 0) & (j < self.n)]
+            j = j[self.mfd[k, j] > 0]
+            donors.append(j)
+            ks.append(np.full(j.size, k, dtype=np.int8))
+        return np.concatenate(donors), np.concatenate(ks)
+
+    def _levels(self):
+        """self.level: the number of steps of the longest MFD path from
+        each cell down to where the water leaves (0 there). Every receiver
+        of a cell has a lower level, so cells can be taken level by level:
+        upwards when a cell needs its receivers, downwards when it needs
+        what it is given."""
+        n = self.n
+        pending = np.count_nonzero(self.mfd > 0, axis=0).astype(np.int32)
+        level = np.full(n, -1, dtype=np.int32)
+        frontier = np.flatnonzero(self.valid.ravel() & (pending == 0))
+        step = 0
+        while frontier.size:
+            self._check()
+            level[frontier] = step
+            donors, _k = self._donors_of(frontier)
+            np.subtract.at(pending, donors, 1)
+            donors = np.unique(donors)
+            frontier = donors[pending[donors] == 0]
+            step += 1
+        self.level = level
+
+    def _throughput(self):
+        """self.through: the water [runoff coefficient x m2] going through
+        each cell (MFD on the filled DEM), its own included."""
+        through = np.where(self.valid.ravel(),
+                           self._c_flat * self.cell_area, 0.0)
+        order = np.argsort(self.level, kind="stable")
+        order = order[self.level[order] >= 1]
+        if order.size:
+            levels = self.level[order]
+            cuts = np.flatnonzero(np.diff(levels)) + 1
+            for cells in reversed(np.split(order, cuts)):
+                self._check()
+                for k in range(8):
+                    w = self.mfd[k, cells]
+                    gives = w > 0
+                    if gives.any():
+                        g = cells[gives]
+                        np.add.at(through, g + self._k_off[k],
+                                  through[g] * w[gives])
+        self.through = through
 
     # ── coordinates ──
 
@@ -495,94 +642,6 @@ class FlowModel:
         row, col = self.cell_of(x, y)
         return (0 <= row < self.shape[0] and 0 <= col < self.shape[1]
                 and bool(self.valid[row, col]))
-
-    # ── hollows ──
-
-    def _spill_links(self):
-        """Receivers with every closed hollow spilling over its lowest pass.
-
-        The hollows (D8 paths that end inside the DEM) are drained from the
-        DEM's edges inwards, lowest pass first (priority flood over the
-        hollows). A hollow's last cell then flows to the cell just over its
-        pass.
-        """
-        rows, cols = self.shape
-        z = self.z.ravel()
-        valid = self.valid.ravel()
-        term = self.term
-        lo_list, hi_list, h_list, a_list, b_list = [], [], [], [], []
-        for a, b in _neighbour_pairs(rows, cols):
-            self._check()
-            ta, tb = term[a], term[b]
-            m = valid[a] & valid[b] & (ta != tb)
-            if not m.any():
-                continue
-            a, b, ta, tb = a[m], b[m], ta[m], tb[m]
-            h = np.maximum(z[a], z[b])
-            swap = ta > tb
-            lo_list.append(np.where(swap, tb, ta))
-            hi_list.append(np.where(swap, ta, tb))
-            a_list.append(np.where(swap, b, a))
-            b_list.append(np.where(swap, a, b))
-            h_list.append(h)
-        down_filled = self.down.copy()
-        terminals = np.unique(term[valid])
-        pits = terminals[~self.edge[terminals]]
-        self.pits = pits
-        if not pits.size or not lo_list:
-            return down_filled
-        lo = np.concatenate(lo_list)
-        hi = np.concatenate(hi_list)
-        h = np.concatenate(h_list)
-        ca = np.concatenate(a_list)  # cell on the lo basin's side
-        cb = np.concatenate(b_list)  # cell on the hi basin's side
-        key = lo * self.n + hi
-        order = np.lexsort((h, key))
-        key = key[order]
-        first = np.ones(key.size, dtype=bool)
-        first[1:] = key[1:] != key[:-1]
-        sel = order[first]
-        lo, hi, h, ca, cb = lo[sel], hi[sel], h[sel], ca[sel], cb[sel]
-
-        # Basin numbers 0..k-1 for the terminals (sorted by np.unique).
-        lo_b = np.searchsorted(terminals, lo)
-        hi_b = np.searchsorted(terminals, hi)
-        k = terminals.size
-        ends = np.concatenate([lo_b, hi_b])
-        edge_ids = np.concatenate([np.arange(lo.size), np.arange(lo.size)])
-        order = np.argsort(ends, kind="stable")
-        edge_of = edge_ids[order]
-        counts = np.bincount(ends, minlength=k)
-        start = np.zeros(k + 1, dtype=np.int64)
-        np.cumsum(counts, out=start[1:])
-
-        drained = self.edge[terminals].copy()
-        heap = []
-
-        def push_edges(basin):
-            for e in edge_of[start[basin]:start[basin + 1]]:
-                heapq.heappush(heap, (float(h[e]), int(e), int(basin)))
-
-        for basin in np.nonzero(drained)[0]:
-            push_edges(int(basin))
-        step = 0
-        while heap:
-            step += 1
-            if not step % 20000:
-                self._check()
-            _h, e, from_basin = heapq.heappop(heap)
-            # The hollow `other` spills over the pass to `far`, the cell on
-            # the drained side: its last cell is linked to `far`.
-            if from_basin == lo_b[e]:
-                other, far = hi_b[e], ca[e]
-            else:
-                other, far = lo_b[e], cb[e]
-            if drained[other]:
-                continue
-            drained[other] = True
-            down_filled[terminals[other]] = far
-            push_edges(int(other))
-        return down_filled
 
     # ── direction of the band ──
 
@@ -762,16 +821,75 @@ class FlowModel:
 
     # ── measuring ──
 
-    def _hydrograph(self, cells, entry_cum, rain):
-        """Peak, mean [m3/s], total [m3] and Tc [h] for the given cells.
+    def _upstream(self, seeds):
+        """The cells that give some of their water (MFD) to the seeds,
+        directly or on the way: a flat index array, without the seeds."""
+        n = self.n
+        seen = np.zeros(n, dtype=bool)
+        seen[seeds] = True
+        found = []
+        frontier = seeds
+        while frontier.size:
+            self._check()
+            cand = []
+            for k in range(8):
+                # j gives to frontier in direction k: j + off[k] = frontier.
+                j = frontier - self._k_off[k]
+                j = j[(j >= 0) & (j < n)]
+                cand.append(j[self.mfd[k, j] > 0])
+            cand = np.unique(np.concatenate(cand))
+            cand = cand[~seen[cand]]
+            seen[cand] = True
+            found.append(cand)
+            frontier = cand
+        if not found:
+            return np.zeros(0, dtype=np.int64)
+        return np.concatenate(found)
 
-        entry_cum: cum_tt of the cell where each cell's water reaches the
-        band; the travel time to the band is cum_tt - entry_cum.
+    def _shares(self, seeds):
+        """For the seeds and every cell upstream of them (MFD):
+
+        * share: how much of the cell's water reaches the seeds (MFD on the
+          filled DEM; 1 for the seeds);
+        * time: when it gets there [h], along one path: the D8 step of the
+          filled DEM when that step leads to the seeds, otherwise the step
+          that brings the most of the water there.
+
+        Returns (cells, share, time), cells first the seeds.
         """
-        tt = self.cum_tt[cells] - entry_cum
-        ok = np.isfinite(tt)
+        seeds = np.unique(np.asarray(seeds, dtype=np.int64))
+        up = self._upstream(seeds)
+        cells = np.concatenate([seeds, up])
+        share = np.zeros(self.n, dtype=np.float64)
+        time = np.zeros(self.n, dtype=np.float64)
+        share[seeds] = 1.0
+        if up.size:
+            # Level by level upwards: the receivers are done before.
+            up = up[np.argsort(self.level[up], kind="stable")]
+            cuts = np.flatnonzero(np.diff(self.level[up])) + 1
+            off = self._k_off[:, None]
+            for group in np.split(up, cuts):
+                self._check()
+                w = self.mfd[:, group].astype(np.float64)
+                recv = np.where(w > 0, group[None, :] + off, group[None, :])
+                parts = w * share[recv]
+                cols = np.arange(group.size)
+                # (min: the float32 weights may add up a hair over 1)
+                share[group] = np.minimum(parts.sum(axis=0), 1.0)
+                # The D8 step is the steepest: the largest MFD share.
+                k = np.argmax(w, axis=0)
+                d8 = share[recv[k, cols]] > 0
+                k = np.where(d8, k, np.argmax(parts, axis=0))
+                time[group] = (self._k_dist[k] / self._speed[group]
+                               + time[recv[k, cols]])
+        return cells, share[cells], time[cells]
+
+    def _hydrograph(self, tt, wc, rain):
+        """Peak, mean [m3/s], total [m3] and Tc [h] of water reaching the
+        band: wc [m2] (runoff coefficient x area x share) after tt [h]."""
+        ok = np.isfinite(tt) & (wc > 0)
         tt = np.maximum(tt[ok], 0.0)
-        wc = self.c.ravel()[cells][ok].astype(np.float64) * self.cell_area
+        wc = wc[ok]
         if not tt.size:
             return 0.0, 0.0, 0.0, 0.0
         tc = float(tt.max())
@@ -810,7 +928,7 @@ class FlowModel:
 
         rain: {"rainfall_mmh", "total_mm", "duration_h"}.
         min_break_m2: a hollow that hinders the flow is counted (with the
-        area and water it holds back) when at least this much stops there.
+        water passing it) when at least this much area drains through it.
         Returns a dict, or None when the band has no valid cell.
         """
         length = line_length(line)
@@ -820,70 +938,53 @@ class FlowModel:
         band = self.line_band_cells(line)
         if not band.size:
             return None
-        levels, recvs = _upstream_levels(
-            self.offsets, self.donors, band, self.n)
-        catch = np.concatenate(levels)
-        # Each cell's water reaches the band where its path first enters it.
-        entry = np.empty(self.n, dtype=np.float64)
-        entry[levels[0]] = self.cum_tt[levels[0]]
-        for cells, rec in zip(levels[1:], recvs[1:]):
-            entry[cells] = entry[rec]
-        peak, mean, total, tc = self._hydrograph(catch, entry[catch], rain)
+        cells, share, time = self._shares(band)
+        wc = self._c_flat[cells] * share * self.cell_area
+        peak, mean, total, tc = self._hydrograph(time, wc, rain)
 
         # A: the band cell with the most water through it.
-        load = np.zeros(self.n, dtype=np.float64)
-        load[catch] = self.c.ravel()[catch]
-        for cells, rec in zip(reversed(levels[1:]), reversed(recvs[1:])):
-            np.add.at(load, rec, load[cells])
-        in_band = np.zeros(self.n, dtype=bool)
-        in_band[levels[0]] = True
-        for b in levels[0][np.argsort(-self.cum_tt[levels[0]])]:
-            d = self.down[b]
-            if d >= 0 and in_band[d]:
-                load[d] += load[b]
-        a_cell = int(levels[0][np.argmax(load[levels[0]])])
-        a_levels, _ = _upstream_levels(
-            self.offsets, self.donors, [a_cell], self.n)
-        a_catch = np.concatenate(a_levels)
-        a_peak, a_mean, _a_total, _a_tc = self._hydrograph(
-            a_catch, self.cum_tt[a_cell], rain)
+        a_cell = int(band[np.argmax(self.through[band])])
+        a_cells, a_share, a_time = self._shares([a_cell])
+        a_wc = self._c_flat[a_cells] * a_share * self.cell_area
+        a_peak, a_mean, _a_total, _a_tc = self._hydrograph(a_time, a_wc, rain)
 
-        # Points that hinder the flow: hollows whose water would reach the
-        # band if they spilled. Counted, with what they hold back.
-        f_levels, _ = _upstream_levels(
-            self.offsets_f, self.donors_f, band, self.n)
-        f_catch = np.concatenate(f_levels)
-        in_catch = np.zeros(self.n, dtype=bool)
-        in_catch[catch] = True
-        lost = f_catch[~in_catch[f_catch]]
+        # Points that hinder the flow: hollows of the smoothed DEM where
+        # the D8 path of some of this water ends; the values include the
+        # water passing them.
+        d8_levels, _ = _upstream_levels(self.offsets, self.donors, band,
+                                        self.n)
+        in_d8 = np.zeros(self.n, dtype=bool)
+        in_d8[np.concatenate(d8_levels)] = True
+        held = ~in_d8[cells] & ~self.edge[self.term[cells]]
         breaks = 0
-        if lost.size:
-            # Only hollows holding back at least min_break_m2 count.
-            pits, held = np.unique(self.term[lost], return_counts=True)
-            counted = pits[held * self.cell_area >= min_break_m2]
-            breaks = int(counted.size)
-            lost = lost[np.isin(self.term[lost], counted)]
-        # The runoff volume of that area (no storage of the hollows taken
-        # off): an indicator, as total is.
-        lost_total = float(self.c.ravel()[lost].astype(np.float64).sum()
-                           * self.cell_area * rain["total_mm"] / 1000.0)
+        passed = np.zeros(cells.size, dtype=bool)
+        if held.any():
+            pits, inv = np.unique(self.term[cells[held]],
+                                  return_inverse=True)
+            through = np.bincount(inv, weights=share[held]) * self.cell_area
+            counted = through >= min_break_m2
+            breaks = int(np.count_nonzero(counted))
+            passed[np.flatnonzero(held)[counted[inv]]] = True
+        passed_area = float(share[passed].sum()) * self.cell_area
+        passed_total = float(wc[passed].sum()) * rain["total_mm"] / 1000.0
 
-        area = catch.size * self.cell_area
+        drawn = cells[share >= CATCHMENT_SHARE]
         return {
             "x": x, "y": y, "angle": line_angle(line), "width_m": length,
             "line": [tuple(map(float, p)) for p in line],
             "band_cells": int(band.size),
-            "catchment": catch, "area_m2": area,
+            "catchment": drawn,
+            "area_m2": float(share.sum()) * self.cell_area,
             "peak": peak, "mean": mean, "total": total, "tc_h": tc,
             "a_cell": a_cell, "a_xy": tuple(float(v) for v in
                                             self.center_of(a_cell)),
             "a_peak": a_peak, "a_mean": a_mean,
-            "a_area_m2": a_catch.size * self.cell_area,
+            "a_area_m2": float(a_share.sum()) * self.cell_area,
             "a_ratio": (a_peak / peak) if peak > 0 else 0.0,
             "breaks": breaks,
-            "lost_area_m2": float(lost.size) * self.cell_area,
-            "lost_total_m3": lost_total,
-            "reaches_edge": bool(self.edge[f_catch].any()),
+            "passed_area_m2": passed_area,
+            "passed_total_m3": passed_total,
+            "reaches_edge": bool(self.edge[cells].any()),
         }
 
     def catchment_mask(self, cells):

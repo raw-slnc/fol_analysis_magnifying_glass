@@ -193,19 +193,20 @@ class SettingsPanel(QWidget):
                                   "流量を妨げる点"))
         set_text(self.breakLabel, "Count from", "数える大きさ")
         self.breakSpin.setToolTip(tr(
-            "A hollow where the flow stops is counted when at least this "
-            "much area stops there.",
-            "流れが止まる窪地を、そこで止まる面積がこの値以上のときに"
-            "数えます。"))
+            "A hollow where the D8 flow ends is counted when at least this "
+            "much area drains through it to the band.",
+            "D8 の流れが行き止まる窪地を、そこを通って水量計測帯へ流れる"
+            "面積がこの値以上のときに数えます。"))
         set_text(self.breakDefaultButton, "Default", "既定に戻す")
         self.breakDefaultButton.setToolTip(tr(
             f"Back to {BREAK_MIN_DEFAULT:g} m².",
             f"{BREAK_MIN_DEFAULT:g} m² に戻します。"))
         self.breakNote.setText(tr(
-            "Only these hollows give the count and the area and total that "
-            "would come if they were passed.",
-            "この値以上の窪地だけで、件数と、越えれば加わる面積・総量を"
-            "出します。"))
+            "The water passes every hollow and is always in the values; "
+            "this only sets which hollows are told, with the water passing "
+            "them.",
+            "水はどの窪地も通過し、値には必ず含めています。この値は、"
+            "どの窪地を件数と通過量として知らせるかだけを決めます。"))
         set_text(self.pendingLabel, "(not saved)", "（未保存）")
         set_text(self.prepareButton, "Save", "保存")
         self.prepareButton.setToolTip(tr(

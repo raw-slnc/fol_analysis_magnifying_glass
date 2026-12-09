@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Checks of the flow model against FOL 2.0 (run with python3, no QGIS).
+"""Checks of the flow model (run with python3, no QGIS).
 
     python3 test/test_flow_model.py [path/to/forestry_operations_lite]
 
@@ -77,46 +77,8 @@ def main():
             check("smoothing equals FOL", diff < 1e-9, f"max diff {diff:.2e}")
             fdir_fol = fol.d8_flow_direction(z_fol)
             same = float(np.mean(fdir_fol == model.flow_dir))
-            check("D8 equals FOL", same == 1.0, f"{same:.6f} of cells")
-            tt_fol = fol.compute_travel_time(z_fol, fdir_fol, 0.5,
-                                             velocity_coef=0.3)
-            cum_fol = fol.cum_travel_time_to_outlet(z_fol, fdir_fol, tt_fol)
-            cum = model.cum_tt.reshape(z.shape)
-            m = np.isfinite(cum_fol)
-            diff = float(np.max(np.abs(cum_fol[m] - cum[m])))
-            check("travel time to the end equals FOL", diff < 1e-6,
-                  f"max diff {diff:.2e} h")
-            tc = fol.compute_tc(z_fol, fdir_fol, tt_fol)
-            q_peak, q_mean, _ = fol.time_area_flow_metrics(
-                z_fol, fdir_fol, tt_fol, tc, 0.5, c_grid=0.8,
-                duration_h=rain["duration_h"],
-                i_peak_mmh=rain["rainfall_mmh"], total_mm=rain["total_mm"],
-                clark_k=0.75, n_time=24)
-            # The single cell with the most water near the valley floor.
-            row = 200
-            col = int(np.nanargmax(q_peak[row]))
-            x = gt[0] + (col + 0.5) * gt[1]
-            y = gt[3] + (row + 0.5) * gt[5]
-            # A band of one cell: width below one cell.
-            res = model.measure(x, y, 0.0, 0.1, rain)
-            cells = res["band_cells"]
-            band = model.band_cells(x, y, 0.0, 0.1)
-            br, bc = np.divmod(band, z.shape[1])
-            k = int(np.nanargmax(q_peak[br, bc]))
-            fol_peak = float(q_peak[br[k], bc[k]])
-            fol_mean = float(q_mean[br[k], bc[k]])
-            a_r, a_c = divmod(res["a_cell"], z.shape[1])
-            print(f"    band cells {cells}; FOL best cell ({br[k]},{bc[k]}) "
-                  f"peak {fol_peak:.5f} mean {fol_mean:.5f} m3/s")
-            a_mean = res["a_mean"]
-            print(f"    glass A cell ({a_r},{a_c}) peak {res['a_peak']:.5f}, "
-                  f"B peak {res['peak']:.5f}, mean {res['mean']:.5f} m3/s")
-            rel_mean = abs(a_mean - fol_mean) / fol_mean
-            check("A mean equals FOL mean (same area and Tc)",
-                  rel_mean < 0.01, f"{rel_mean * 100:.2f} %")
-            rel = abs(res["a_peak"] - fol_peak) / fol_peak
-            check("A peak near FOL peak (within 10 %)", rel < 0.10,
-                  f"{rel * 100:.1f} %")
+            check("D8 (for the hindering points) equals FOL", same == 1.0,
+                  f"{same:.6f} of cells")
 
     # Width: a wider band takes in at least the water of a narrower one.
     x = gt[0] + 70.5 * gt[1]
@@ -133,29 +95,59 @@ def main():
     check("A <= B", wide["a_peak"] <= wide["peak"] + 1e-12,
           f"A/B {wide['a_ratio']:.2f}")
 
-    # A dam across the valley: the water above it stops (a point that
-    # hinders the flow); counted, with the area and water it holds back.
+    # Shares: every cell of the band's own MFD catchment gives 0..1 of its
+    # water (up to the rounding of the float32 MFD weights); the band's
+    # cells give all.
+    cells, share, time = model._shares(model.band_cells(x, y, angle, 30.0))
+    check("shares between 0 and 1, the band's cells 1",
+          share.min() > 0.0 and share.max() <= 1.0 + 1e-5
+          and np.all(share[:wide["band_cells"]] == 1.0),
+          f"{share.min():.3g}..{share.max():.3g}")
+    check("times are not negative", float(time.min()) >= 0.0,
+          f"max {time.max() * 60:.1f} min")
+    a_cells, a_share, _a_time = model._shares([wide["a_cell"]])
+    through = float((0.8 * a_share * model.cell_area).sum())
+    check("the water through A = the water reaching A",
+          abs(model.through[wide["a_cell"]] - through) < 1e-4 * through,
+          f"{model.through[wide['a_cell']]:.1f} vs {through:.1f}")
+    check("A's catchment within the band's",
+          wide["a_area_m2"] <= wide["area_m2"] + 1e-6,
+          f"{wide['a_area_m2']:.0f} <= {wide['area_m2']:.0f} m2")
+
+    # A dam across the valley: the water passes it (as by ways the DEM does
+    # not show), and it is told as a point that hinders the flow, with the
+    # water passing it.
     zd, gt = valley_dem(dam=True)
     dammed = fm.FlowModel(zd, gt, "", runoff_coef=0.8, velocity_coef=0.3)
     every = dammed.measure(x, y, angle, 30.0, rain, min_break_m2=0.0)
     res = dammed.measure(x, y, angle, 30.0, rain)
     check("hindering point found above the dam", res["breaks"] >= 1,
-          f"{res['breaks']} points, lost {res['lost_area_m2']:.0f} m2")
+          f"{res['breaks']} points, passing {res['passed_area_m2']:.0f} m2")
     check("the setting leaves out small hollows (count and area)",
           res["breaks"] <= every["breaks"]
-          and res["lost_area_m2"] <= every["lost_area_m2"],
-          f"all {every['breaks']} points / {every['lost_area_m2']:.0f} m2, "
-          f">= 50 m2: {res['breaks']} / {res['lost_area_m2']:.0f} m2")
+          and res["passed_area_m2"] <= every["passed_area_m2"],
+          f"all {every['breaks']} points / {every['passed_area_m2']:.0f} m2, "
+          f">= 50 m2: {res['breaks']} / {res['passed_area_m2']:.0f} m2")
     huge = dammed.measure(x, y, angle, 30.0, rain, min_break_m2=1e9)
     check("none counted above the largest hollow",
-          huge["breaks"] == 0 and huge["lost_area_m2"] == 0.0
-          and huge["lost_total_m3"] == 0.0, "")
-    check("dam cuts the catchment", res["area_m2"] < wide["area_m2"] * 0.8,
+          huge["breaks"] == 0 and huge["passed_area_m2"] == 0.0
+          and huge["passed_total_m3"] == 0.0, "")
+    check("the setting does not change the values",
+          huge["area_m2"] == res["area_m2"] and huge["peak"] == res["peak"],
+          "")
+    check("the dam does not cut the catchment",
+          abs(res["area_m2"] - wide["area_m2"]) < 0.05 * wide["area_m2"],
           f"{res['area_m2']:.0f} vs {wide['area_m2']:.0f} m2")
-    expect = 0.8 * res["lost_area_m2"] * rain["total_mm"] / 1000.0
-    check("held-back water = area x runoff x total rain",
-          abs(res["lost_total_m3"] - expect) <= 1e-6 * max(expect, 1.0),
-          f"{res['lost_total_m3']:.1f} m3")
+    check("most of the catchment passes the dam",
+          res["passed_area_m2"] > 0.5 * res["area_m2"],
+          f"{res['passed_area_m2']:.0f} of {res['area_m2']:.0f} m2")
+    expect = 0.8 * res["passed_area_m2"] * rain["total_mm"] / 1000.0
+    check("passing water = area x runoff x total rain",
+          abs(res["passed_total_m3"] - expect) <= 1e-6 * max(expect, 1.0),
+          f"{res['passed_total_m3']:.1f} m3")
+    check("the total includes the passing water",
+          res["total"] >= res["passed_total_m3"],
+          f"{res['total']:.1f} >= {res['passed_total_m3']:.1f} m3")
 
     # ── the bending band ──
     # Lines: an L (40 m east, then 30 m north).

@@ -121,9 +121,9 @@
 <tr><th>ピーク</th><td>設計の降雨のあいだに、水量計測帯を越える流量の最大 [m³/s]。水量計測帯全体（B）の値です。</td></tr>
 <tr><th>平均</th><td>流れ出る総量を、降雨の時間＋到達時間で割った流量 [m³/s]。</td></tr>
 <tr><th>総量</th><td>降雨全体で水量計測帯を越えて流れ出る水の量 [m³]。横に、何時間の降雨の分か（降雨の時間）を書き添えます。</td></tr>
-<tr><th>集水面積・Tc</th><td>水量計測帯に水が流れ込む範囲の面積と、その一番遠い所から水量計測帯まで水が届く時間（到達時間）。</td></tr>
+<tr><th>集水面積・Tc</th><td>水量計測帯に水が流れ込む面積と、その一番遠い所から水量計測帯まで水が届く時間（到達時間）。斜面で水が分かれる所では、水量計測帯へ向かう割合の分だけ数えます。地図の水色は、水の半分以上が水量計測帯へ向かう範囲です。</td></tr>
 <tr><th>A（1セル）・A÷B</th><td>水量計測帯の中で最も水が集まるセルのピーク流量（A）と、水量計測帯全体（B）に対する割合。1 に近ければ水は1本の沢筋に集まって来ます。小さければ斜面に広く散らばって来ます。水受けを1か所にするか、受け方を分けるかの目安です。</td></tr>
-<tr><th>橙の注記</th><td>上流に流量を妨げる点（流れが止まる窪地）の反応が出ているときに、その数と、そこを越えて流れたら加わる面積・総量を示します。下の「流量を妨げる点と、値が推定であること」を参照してください。</td></tr>
+<tr><th>橙の注記</th><td>上流に流量を妨げる点（流れが行き止まる窪地）があるときに、その数と、そこを通過して来る水の量（値に含まれています）を示します。下の「流量を妨げる点と、値が推定であること」を参照してください。</td></tr>
 <tr><th>赤い注意</th><td>集水域が DEM の端か NoData に達しています。その先から来る水は数えていないので、値は少なめに出ている可能性があります。</td></tr>
 </table>
 <p>流量は FOL と同じく、セルごとの流出係数（DSM があれば樹冠の高さから、無ければ1つの値）× 降雨 × 面積から求めています。</p>
@@ -131,15 +131,16 @@
 
 <section>
 <h2>流量を妨げる点と、値が推定であること</h2>
-<p>0.5 m のような細かい DEM には、倒木・礫・既設の道の盛土や、データの細かな平面が小さなダムのように映り、上流の水がそこで止まる窪地ができます。このプラグインは FOL と同じく DEM を弱くしかならさない（データを変えるのを最小にする）ので、こうした窪地はそのまま残り、そこで止まる水は水量計測帯まで届かない計算になります。</p>
-<p>計測したときに、そうした点の反応があれば、値の下に橙色で知らせます。</p>
-<p>「設定により流量を妨げる点の反応が N か所に出ています（越えれば +X ha・総量 約 +Y m³）。」</p>
+<p>0.5 m のような細かい DEM には、倒木・礫・既設の道の盛土や、データの細かな平面が小さなダムのように映り、上流の水が行き止まる窪地ができます。けれども実際には、障壁と言える規模でない限り、水は DEM に見えない経路（地中やすき間）で窪地を抜けて流れているのが普通です。</p>
+<p>そこでこのプラグインは、窪地をすべて水が通過するものとして計算します。Quick Landscape Analysis Explorer の「沢の成立」と同じ考え方で、窪地を埋め、水を低い隣のセルすべてに勾配の重みで分けて流します（MFD）。水が届く時間は、埋めた DEM の上で一番急な向き（D8）にたどって数えます。水受けは流れを止めるためのものなので、来る水を少なく見積もらないようにしています。</p>
+<p>計測したときに、水量計測帯へ来る水が通過している窪地があれば、値の下に橙色で知らせます。</p>
+<p>「流量を妨げる点は N か所あり、通過量 +Y m³ 程度を考慮しています。」</p>
 <ul>
-<li><strong>N か所</strong>：水量計測帯の上流で流れが止まっている窪地のうち、そこで止まる面積が「設定」タブの「数える大きさ」（既定 50 m²）以上のものの数です。地図に印は付けません。0.5 m のような細かい DEM には小さな窪地が多いので、この値で数える窪地を絞ります。</li>
-<li><strong>越えれば +X ha・総量 約 +Y m³</strong>：数えた窪地を越えて水が流れたと考えたときに、集水面積と総量に加わる分です。総量は、加わる面積 × 流出係数 × 総雨量で求めています（ピークには換算していません）。</li>
+<li><strong>N か所</strong>：弱くならした DEM（FOL と同じならし方）で D8 の流れが行き止まる窪地のうち、そこを通って水量計測帯へ流れる面積が「設定」タブの「数える大きさ」（既定 50 m²）以上のものの数です。地図に印は付けません。0.5 m のような細かい DEM には小さな窪地が多いので、この値で知らせる窪地を絞ります。この値を変えても、ピーク・平均・総量は変わりません。</li>
+<li><strong>通過量 +Y m³</strong>：数えた窪地を通過して水量計測帯へ来る水の量で、総量に含まれています。通過する面積 × 流出係数 × 総雨量で求めています（ピークには換算していません）。「注意」のカードには、通過する面積（ha）も並べます。</li>
 </ul>
-<p>値はどれも、DEM の細かさとならし方に左右される<strong>推定</strong>です（FOL と同じ考え方です）。窪地で止まる分は数えていないので、注記が出ているときの値は少ない方に寄っています。「少なくとも総量の値が計上されていて、+X ha 分は増える余地がある」と読んでください。ただし、DEM の細かさが変われば窪地も変わるので、注記の値も推定です。</p>
-<p class="note">これから作る道は DEM にまだ無いので、その盛土で流れが止まることはありません。反応が出るのは、上流の既設の道や地形の窪地、データの細かな平面です。</p>
+<p>値はどれも、DEM の細かさに左右される<strong>推定</strong>です。注記が出ているときの値は、窪地が水を止めずに通過させたときの値です。上流に池や、暗渠の無い大きな盛土のように本当に水を止める障壁があるときは、そこから上の分だけ値が多めに出ます。</p>
+<p class="note">これから作る道は DEM にまだ無いので、その盛土は計算に入りません。反応が出るのは、上流の既設の道や地形の窪地、データの細かな平面です。</p>
 </section>
 
 <section>
@@ -156,7 +157,7 @@
 <tr><th>peak_m3s, mean_m3s, total_m3</th><td>ピーク・平均・総量</td></tr>
 <tr><th>area_ha, tc_min</th><td>集水面積、到達時間（分）</td></tr>
 <tr><th>a_peak_m3s, a_b_ratio</th><td>A のピーク、A÷B</td></tr>
-<tr><th>breaks, lost_ha, lost_m3</th><td>流量を妨げる点の数、そこを越えたら加わる面積（ha）と総量（m³）</td></tr>
+<tr><th>breaks, passed_ha, passed_m3</th><td>流量を妨げる点の数と、そこを通過して来る面積（ha）・総量（m³）。値に含まれています</td></tr>
 <tr><th>dem_edge</th><td>集水域が DEM の端に達していれば 1</td></tr>
 <tr><th>rain_mmh, rain_mm, hours, runoff</th><td>使った降雨と流出係数（DSM から求めたときは DSM）</td></tr>
 <tr><th>source, recorded</th><td>入力データ（FOL の解析名や DEM レイヤー名）、記録した日時</td></tr>
@@ -169,7 +170,7 @@
 <li>このタブのあいだ、めがねは隠れます。「計測」タブに戻ると、また出ます。</li>
 <li>流量は m³/10min（×600）と m³/h（×3600）の両方、集水面積は ha と m² の両方で示します。</li>
 <li>カードの下の行は、左が入力データ、右が記録した日時です。</li>
-<li>「注意」のカードの「妨げる点」「越えれば」は、計測タブの橙の注記と同じ内容です（lost_m3 の無い前の記録では、総量は出ません）。</li>
+<li>「注意」のカードの「妨げる点」「通過量」は、計測タブの橙の注記と同じ内容です。</li>
 </ul>
 </section>
 
@@ -272,9 +273,9 @@
 <tr><th>Peak</th><td>The highest flow crossing the band during the design storm [m³/s], for the whole band (B).</td></tr>
 <tr><th>Mean</th><td>The total runoff divided by the storm hours plus the travel time [m³/s].</td></tr>
 <tr><th>Total</th><td>The volume running off across the band over the storm [m³]. The hours of the rain it covers are shown beside it.</td></tr>
-<tr><th>Catchment, Tc</th><td>The area draining to the band, and the time water takes from its farthest point to the band.</td></tr>
+<tr><th>Catchment, Tc</th><td>The area draining to the band, and the time water takes from its farthest point to the band. Where the water parts on a slope, only the share going to the band is counted. The light blue on the map is where at least half of the water goes to the band.</td></tr>
 <tr><th>A (one cell), A÷B</th><td>The peak of the single band cell with the most water (A), and its share of the whole band (B). Near 1: the water comes as one stream. Small: it comes spread over the slope. A hint whether one water catch is enough.</td></tr>
-<tr><th>Orange note</th><td>Shown when points upstream hinder the flow (hollows where it stops): how many, and the area and total that would also come if the water passed them. See "Points that hinder the flow, and estimates".</td></tr>
+<tr><th>Orange note</th><td>Shown when points upstream hinder the flow (hollows where it ends): how many, and the water passing them (included in the values). See "Points that hinder the flow, and estimates".</td></tr>
 <tr><th>Red note</th><td>The catchment reaches the edge of the DEM or NoData: water from beyond is not counted, so the values may be low.</td></tr>
 </table>
 <p>As in FOL, flow is runoff coefficient per cell (from canopy height when a DSM is available, otherwise one value) × rain × area.</p>
@@ -282,15 +283,16 @@
 
 <section>
 <h2>Points that hinder the flow, and estimates</h2>
-<p>On fine DEMs such as 0.5 m, fallen logs, stones, the fills of existing roads and the small flats of the data look like small dams, and the water upstream stops in hollows there. Like FOL, this tool smooths the DEM only very weakly (it changes the data as little as possible), so such hollows stay, and the water stopping in them does not reach the band in the computation.</p>
-<p>When such points react, an orange note under the values says so:</p>
-<p>"The flow is hindered at N points (if passed: +X ha, about +Y m³)."</p>
+<p>On fine DEMs such as 0.5 m, fallen logs, stones, the fills of existing roads and the small flats of the data look like small dams, and the flow upstream ends in hollows there. Yet unless a hollow is a real barrier, the water usually gets through it by ways the DEM does not show (under the ground, through gaps).</p>
+<p>So this tool lets the water pass every hollow. As in the stream formation of Quick Landscape Analysis Explorer, the hollows are filled and the water is shared among all the lower neighbours of a cell, by their slope (MFD). The time it takes is followed along the steepest way (D8) on the filled DEM. A water catch is there to stop the flow, so the water coming to it is not underestimated.</p>
+<p>When water coming to the band passes such hollows, an orange note under the values says so:</p>
+<p>"The flow is hindered at N points; about +Y m³ passing them is taken into account."</p>
 <ul>
-<li><strong>N points</strong>: how many hollows upstream of the band stop the flow, counting those where at least the area set on the Settings tab ("Count from", default 50 m²) stops. They are not marked on the map. Fine DEMs such as 0.5 m have many small hollows; this value leaves them out.</li>
-<li><strong>If passed: +X ha, about +Y m³</strong>: what the catchment and the total would gain if the water passed the counted hollows. The total is the added area × runoff coefficient × total rainfall (it is not turned into a peak).</li>
+<li><strong>N points</strong>: how many hollows of the weakly smoothed DEM (smoothed as in FOL) end the D8 flow upstream of the band, counting those through which at least the area set on the Settings tab ("Count from", default 50 m²) drains to the band. They are not marked on the map. Fine DEMs such as 0.5 m have many small hollows; this value leaves them out of the note. It does not change the peak, mean or total.</li>
+<li><strong>+Y m³ passing</strong>: the water that comes to the band through the counted hollows; it is included in the total. It is the area passing them × runoff coefficient × total rainfall (it is not turned into a peak). The Notes card also gives that area (ha).</li>
 </ul>
-<p>All values are <strong>estimates</strong> that depend on the DEM's cell size and the smoothing (the same idea as in FOL). The water stopping in hollows is not counted, so while the note shows, the values lean low: read them as "at least the total shown, with room to grow by +X ha". A different cell size changes the hollows too, so the note's values are estimates as well.</p>
-<p class="note">A road still to be built is not in the DEM, so its fill stops no flow. The reactions come from existing roads upstream, hollows of the ground and small flats of the data.</p>
+<p>All values are <strong>estimates</strong> that depend on the DEM's cell size. While the note shows, the values are those with the hollows letting the water through. Where a pond, or a large fill without a culvert, really holds the water back upstream, the values are high by what comes from above it.</p>
+<p class="note">A road still to be built is not in the DEM, so its fill is not in the computation. The reactions come from existing roads upstream, hollows of the ground and small flats of the data.</p>
 </section>
 
 <section>
@@ -307,7 +309,7 @@
 <tr><th>peak_m3s, mean_m3s, total_m3</th><td>Peak, Mean, Total</td></tr>
 <tr><th>area_ha, tc_min</th><td>Catchment area, travel time (minutes)</td></tr>
 <tr><th>a_peak_m3s, a_b_ratio</th><td>A's peak, A÷B</td></tr>
-<tr><th>breaks, lost_ha, lost_m3</th><td>Number of points hindering the flow; area (ha) and total (m³) that would come if they were passed</td></tr>
+<tr><th>breaks, passed_ha, passed_m3</th><td>Number of points hindering the flow; area (ha) and total (m³) passing them, included in the values</td></tr>
 <tr><th>dem_edge</th><td>1 when the catchment reaches the DEM's edge</td></tr>
 <tr><th>rain_mmh, rain_mm, hours, runoff</th><td>Rain and runoff coefficient used ("DSM" when from a DSM)</td></tr>
 <tr><th>source, recorded</th><td>The data used (FOL analysis or DEM layer name), the time of recording</td></tr>
@@ -320,7 +322,7 @@
 <li>The glass is hidden while this tab is open, and comes back on the Measure tab.</li>
 <li>Flows are given in m³/10min (×600) and in m³/h (×3600), the catchment in ha and in m².</li>
 <li>Under the cards: the source at the left, the time of recording at the right.</li>
-<li>"Hindered at" and "If passed" on the Notes card are the same as the orange note on the Measure tab (older records without lost_m3 show no total).</li>
+<li>"Hindered at" and "Passing" on the Notes card are the same as the orange note on the Measure tab.</li>
 </ul>
 </section>
 

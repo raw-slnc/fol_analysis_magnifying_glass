@@ -18,7 +18,7 @@ In planning spur roads and machine trails in a forest, the water running down to
 - **A glass on the map**: a magnifying glass over QGIS's main map; its cross is the spot measured. It can show the map as it is, or magnified ×2 / ×4
 - **Measuring band**: the water is measured where it crosses a band of a chosen width. The band follows the contour through the spot, bending with it, or lies on a chosen road line (Road network)
 - **Values**: peak, mean and total flow for the design storm, the catchment area and the time of concentration, and the share of the cell where the most water gathers (A ÷ B)
-- **Hollows that hinder the flow**: when hollows upstream hold the water back, the number of them and how much more could come if the water passed them are shown
+- **Hollows that hinder the flow**: the water is let through the hollows of the DEM, as it gets through by ways the DEM does not show; the number of hollows it passes and the water passing them (included in the values) are shown
 - **Records**: measured spots are recorded in a GeoPackage, one layer per road line or per kind, and looked back at one by one in the Records tab
 - **Export**: the records of a layer as a PDF of cards (one spot a page), and a print layout with a map of all the spots
 - **For FOL users**: the layers of an analysis of Forestry Operations Lite can be chosen as they are; the DEM and the rain settings of that analysis are used
@@ -52,7 +52,7 @@ The manual (the *manual* link at the top right of the window) explains each item
 
 ### Notes
 
-- The values are **estimates** from the DEM and the design storm, and depend on the fineness of the DEM. The water held back by hollows is not counted in them
+- The values are **estimates** from the DEM and the design storm, and depend on the fineness of the DEM. Where a pond, or a fill without a culvert, really holds the water back upstream, the values are high by what comes from above it
 - The terrain is taken only from the DEM: choose a ground model (DTM), not a surface model (DSM)
 
 ### Disclaimer
@@ -85,7 +85,7 @@ FOL analysis magnifying glass は、山林において任意の地点にあつ�
 - **地図の上のめがね**：QGIS のメイン地図の上に虫めがねを出し、その十字の地点を測る。地図をそのまま映すほか、×2・×4 に拡大して映せる
 - **水量計測帯**：決めた幅の帯を越える水を測る。帯は地点を通る等高線に沿って曲がるか、選んだ路網の線の上に沿う（路網）
 - **値**：設計の降雨でのピーク・平均・総量、集水面積と到達時間、最も水が集まるセルの割合（A÷B）
-- **流量を妨げる窪地**：上流の窪地が水を止めているときは、その数と、そこを越えた場合に増える分を示す
+- **流量を妨げる窪地**：窪地は DEM に見えない経路で水が抜けるものとして通過させ、その数と、通過して来る水の量（値に含む）を示す
 - **記録**：測った地点を GeoPackage に記録する（路線ごと・種類ごとにレイヤー）。「記録」タブで1点ずつ見返せる
 - **エクスポート**：レイヤーの記録を、カードの PDF（1点1ページ）と、全点の地図の印刷レイアウトにする
 - **FOL を使っている場合**：Forestry Operations Lite の解析のレイヤーをそのまま選べる。その解析の DEM と降雨の設定を使う
@@ -119,7 +119,7 @@ FOL analysis magnifying glass は、山林において任意の地点にあつ�
 
 ### 注意
 
-- 値は DEM と設計の降雨から出す**推定**で、DEM の細かさに左右されます。窪地で止まる水は値に含めていません
+- 値は DEM と設計の降雨から出す**推定**で、DEM の細かさに左右されます。上流に池や、暗渠の無い盛土のように本当に水を止める所があれば、その上の分だけ値は多めに出ます
 - 地形は DEM だけから取ります。地表面の DTM を選んでください（DSM ではなく）
 
 ### 免責事項
