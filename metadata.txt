@@ -17,7 +17,7 @@ about=In forests, it estimates on the map how much water gathers at any spot.
     Measured spots are recorded in a GeoPackage, to look back at road by road.
 about[ja]=山林において任意の地点にあつまる水量を地図の上で推定します。
 
-    虫めがねを見たい地点で計測すると、例えば路網計画においてその地点を流れ下る水の量を推測し、排水等の処理を考える手がかりになります。
+    地形レンズを見たい地点に合わせて計測すると、例えば路網計画においてその地点を流れ下る水の量を推測し、排水等の処理を考える手がかりになります。
 
     値は DEM と設計の降雨から出す推定です。上流の窪地は水が通過するものとして計算し、通過した窪地の数と通過量も知らせます。
 

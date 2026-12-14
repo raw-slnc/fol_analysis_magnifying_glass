@@ -56,44 +56,47 @@
 <div id="content-ja">
 
 <section>
-<h2>何をする道具か</h2>
-<p>虫めがねの窓の十字を斜面の地点に合わせると、その地点で等高線に沿って引いた<strong>水量計測帯</strong>を越える水の量を、設計の降雨から推測します。山林での路網計画において山側に設ける<strong>水受けの大きさ</strong>や、<strong>横断排水の位置</strong>の検討に使うことを想定しています。</p>
-<p>使うのは DEM のラスタと、設計の降雨です。流れのたどり方は Forestry Operations Lite（FOL）の流量の解析と同じ考え方なので、FOL を使っている場合は、FOL の地図で見ている流れの筋と同じ筋で水を数えます（「はじめの準備」の補足）。</p>
+<h2>何をするプラグインか</h2>
+<p>地形レンズの十字を斜面の地点に合わせると、その地点で等高線に沿って引いた<strong>水量計測帯</strong>を越える水の量を、設計の降雨から推測します。山林での路網計画において山側に設ける<strong>水受けの大きさ</strong>や、<strong>横断排水の位置</strong>の検討に使うことを想定しています。</p>
+<p>使うのは DEM のラスタと、設計の降雨です。</p>
+<p>これは、現地の水の動きを再現するシミュレーターではありません。</p>
+<p>DEM と降雨条件から、現地で確認する場所や対策を考えるための道具です。実際の流れや水の溜まり方は、現地で確認する必要があります。</p>
 </section>
 
 <section>
-<h2>めがねとステータスの窓</h2>
-<p>開くと、<strong>めがね</strong>（大きい円と小さい円がつながった形）と、<strong>ステータスの窓</strong>が一緒に出ます。</p>
-<h3>めがね</h3>
+<h2>レンズとステータスのウィンドウ</h2>
+<p>地形レンズを開くと、大きい円と小さい円がつながった形の<strong>レンズ</strong>と、<strong>ステータスのウィンドウ</strong>が一緒に出ます。</p>
+<h3>レンズ</h3>
 <ul>
 <li><strong>大きい円</strong>：真下にあるメイン地図を映します。中心の十字の真下の地点を測ります。</li>
 <li><strong>小さい円</strong>：つまみです。</li>
-<li>めがねは、どこをつかんでも動かせます。</li>
-<li><strong>微調整</strong>：小さい円の中心の点を押すか、めがねを右クリックすると、十字キーでめがねを 2 px ずつ動かせます（中心の点が黄色になり、リムに橙の輪、レンズの縁に矢印が出ます）。押しっぱなしにすると、少し待ってから一定の速さで続けて動きます。もう一度中心の点を押すか、右クリックするか、Esc で終わります。微調整のあいだ、十字キーでメイン地図は動きません。</li>
+<li>レンズは、どこをつかんでも動かせます。</li>
+<li><strong>微調整</strong>：小さい円の中心の点を押すか、レンズを右クリックすると、十字キーでレンズを 2 px ずつ動かせます（中心の点が黄色になり、リムに橙の輪、レンズの縁に矢印が出ます）。押しっぱなしにすると、少し待ってから一定の速さで続けて動きます。もう一度中心の点を押すか、右クリックするか、Esc で終わります。微調整のあいだ、十字キーでメイン地図は動きません。</li>
 <li>つまみが画面の縁に触れると、つまみが大きい円のまわりをバネのように回って内側へ向きます（大きい円＝測る地点は動きません）。小さい円をつかんでいたときは、そこでつかみが外れます（もう一度つかめば続けて動かせます）。それ以外の所をつかんでいたときは、つかんだまま動かし続けられます。四隅では、向きを1段ずつ変えます。</li>
 <li>大きい円は画面の外にはみ出せるので、画面の端の近くも測れます。小さい円と中心の十字は画面の中に残ります。回らない向きで縁に触れたときは、縁に沿って動きます。</li>
-<li>めがねはステータスの窓がある画面の中だけを動きます。ステータスの窓を別のモニターへ移すと、めがねもそのモニターへ移ります。</li>
+<li>レンズとステータスのウィンドウは、それぞれ別のモニターへ動かせます。レンズはモニターの境界をまたいで移動でき、ステータスのウィンドウを移してもレンズの位置は変わりません。</li>
 </ul>
-<h3>ステータスの窓</h3>
+<h3>ステータスのウィンドウ</h3>
 <table>
-<tr><th>タブの行</th><td>「計測」「記録」「設定」のタブ。右に <code>manual</code>（このマニュアル）。プラグイン名は窓の題に出ます。以下は「計測」タブの中身です。</td></tr>
+<tr><th>タブの行</th><td>「計測」「記録」「設定」のタブ。右に <code>manual</code>（このマニュアル）。プラグイン名はウィンドウの題に出ます。以下は「計測」タブの中身です。</td></tr>
 <tr><th>地形</th><td>計算に使う DEM を一覧で選びます（下の「はじめの準備」）。いつも必要です。「路網」を使わないときは、水量計測帯を十字の位置を通る等高線に沿わせ、等高線に合わせて曲げます。</td></tr>
 <tr><th>路網</th><td>チェックすると、一覧で選んだ線のレイヤーのうち、十字から一番近い線（50 m 以内）の上に、水量計測帯を線に沿わせて曲げて置きます（帯の中心は、その線の十字に一番近い点）。流れの計算には、地形で選んだ DEM を使います。</td></tr>
 <tr><th>水量計測幅</th><td>水量計測帯の長さ（帯に沿って測る）。この幅を越える水を測ります。DEM の端や、路網の線の端では、そこまでの短い帯になります。</td></tr>
-<tr><th>めがね</th><td>大きい円の映し方。「等倍」は真下の地図をそのままの縮尺で映します。「拡大 ×2」「拡大 ×4」は拡大して映し、めがねもそれぞれ 2 割・4 割大きくなります（拡大の絵は裏で描くため、大きく動かした直後や地図が描き直された直後は、少しのあいだぼやけた絵が出ます）。「表示」は、めがねを表示する・隠す切り替えです。メイン地図から外れた所で表示し直すと、メイン地図の中央に出ます。</td></tr>
+<tr><th>レンズ</th><td>大きい円の映し方。「等倍」は真下の地図をそのままの縮尺で映します。「拡大 ×2」「拡大 ×4」は拡大して映し、レンズもそれぞれ 2 割・4 割大きくなります（拡大の絵は裏で描くため、大きく動かした直後や地図が描き直された直後は、少しのあいだぼやけた絵が出ます）。「表示」は、レンズを表示する・隠す切り替えです。メイン地図から外れた所で表示し直すと、メイン地図の中央に出ます。</td></tr>
+<tr><th>表示単位（m³／L）</th><td>計測結果エリアの右下にあるボタンです。押すと、計測タブのピーク・平均・A は m³/s／L/s、総量・通過量は m³／L に切り替わります（1 m³＝1,000 L）。ボタンには現在の単位が表示され、次に開いたときも引き継ぎます。表示だけの切り替えなので再計測は不要です。GeoPackage への記録、「記録」タブと PDF の単位は変わりません。</td></tr>
 <tr><th>降雨の行</th><td>計算に使っている降雨（最大の降雨強度・総雨量・時間）と流出係数。FOL の解析から読んだときは「FOL」と出ます。</td></tr>
 <tr><th>結果</th><td>ピーク・平均・総量・集水面積・A（1セル）と、その下の注記（流量を妨げるポイント・DEM の端）。意味は下の「値の意味」。</td></tr>
 <tr><th>GeoPackage の行</th><td>記録先の GeoPackage とレイヤー、計測と記録のボタン。</td></tr>
-<tr><th>下の行</th><td>タブの下に、状態の一文。その下の左は言語の切り替え（今の言語を表示）、右は銘。</td></tr>
+<tr><th>下の行</th><td>タブの下に、状態の一文。その下の左は言語の切り替え（今の言語を表示）、右は開発者表記。</td></tr>
 </table>
-<p>「記録」タブは下の「記録を見る」、「設定」タブは「はじめの準備」を参照してください。めがねは「表示」で出したり隠したりできます。「記録」タブのあいだは自動で隠れます。ステータスの窓を閉じると、めがねも閉じます。文字の大きさは QGIS のフォントの設定に関係なく一定です。</p>
+<p>「記録」タブは下の「記録を見る」、「設定」タブは「はじめの準備」を参照してください。レンズは「表示」で出したり隠したりできます。「記録」タブのあいだは自動で隠れます。ステータスのウィンドウを閉じると、レンズも閉じます。文字の大きさは QGIS のフォントの設定に関係なく一定です。</p>
 </section>
 
 <section>
 <h2>はじめの準備</h2>
 <ol>
 <li>「計測」タブの「地形」の一覧で<strong>計算に使う DEM</strong> を選びます。一覧には、プロジェクトのラスタのうち、1バンドで数値（8 ビットでない）のものだけが出ます。色の画像（オルソ画像など）や陰影図は出ません。傾斜や樹高のようなラスタは DEM と見分けられないので、選ぶときに確かめてください。メートル単位の投影座標系の DEM が必要です。選ぶとすぐに準備が始まります。DEM の大きさによって数秒〜数十秒かかり、その間も QGIS は使えます。大きすぎなければ全体を、大きいとき（約1600万セル超）はメイン地図に表示している範囲を読みます。次に開いたときは、前に選んだ DEM が選ばれています。</li>
-<li>「設定」タブで<strong>降雨と係数</strong>と、<strong>流量を妨げるポイント</strong>の数える大きさ（既定 50 m²、「既定に戻す」で戻ります）を決め、「保存」を押します（押すまでは「（未保存）」と出ます）。保存すると、その値で準備し直します。</li>
+<li>「設定」タブで<strong>降雨と係数</strong>（既定 50 mm/h・100 mm・6 h・流出係数 0.8・流速係数 0.3、「既定に戻す」で戻ります。FOL から読んだ灰色の欄はそのまま）と、<strong>流量を妨げるポイント</strong>の数える大きさ（既定 50 m²、「既定に戻す」で戻ります）を決め、「保存」を押します（押すまでは「（未保存）」と出ます）。保存すると、その値で準備し直します。</li>
 </ol>
 <h3>補足：FOL を使っている場合</h3>
 <ul>
@@ -107,16 +110,17 @@
 <section>
 <h2>計測の手順</h2>
 <ol>
-<li>めがねをつかんで、メイン地図の上の測りたい所へ動かします（隠れているときは「表示」）。</li>
+<li>レンズをつかんで、メイン地図の上の測りたい所へ動かします（隠れているときは「表示」）。</li>
 <li>十字の交わる所を地点に合わせます。白で縁取った破線の帯が、これから測る水量計測帯です。細かく合わせたいときは「拡大」にします。</li>
-<li>「計測」を押します。集水域（水色）、水量計測帯（青）、A のセル（赤丸）がメイン地図とめがねに描かれ、値が出ます。</li>
+<li>「計測」を押します。集水域（水色）、水量計測帯（青）、A のセル（赤丸）がメイン地図とレンズに描かれ、値が出ます。</li>
 <li>「記録」で、その点を GeoPackage のレイヤーに追加します。</li>
 </ol>
-<p>めがねを動かしたり、メイン地図を動かしたり、幅・向きを変えたりすると、値は灰色になり、「記録」は押せなくなります。もう一度「計測」を押してください。</p>
+<p>レンズを動かしたり、メイン地図を動かしたり、幅・向きを変えたりすると、値は灰色になり、「記録」は押せなくなります。もう一度「計測」を押してください。</p>
 </section>
 
 <section>
 <h2>値の意味</h2>
+<p>以下の単位は m³ 表示の場合です。L 表示では、水量と流量の数値を1,000倍にして示します。</p>
 <table>
 <tr><th>ピーク</th><td>設計の降雨のあいだに、水量計測帯を越える流量の最大 [m³/s]。水量計測帯全体（B）の値です。</td></tr>
 <tr><th>平均</th><td>流れ出る総量を、降雨の時間＋到達時間で割った流量 [m³/s]。</td></tr>
@@ -126,7 +130,7 @@
 <tr><th>橙の注記</th><td>上流に流量を妨げるポイント（流れが行き止まる窪地）があるときに、その数と、そこを通過して来る水の量（値に含まれています）を示します。下の「流量を妨げるポイントと、値が推定であること」を参照してください。</td></tr>
 <tr><th>赤い注意</th><td>集水域が DEM の端か NoData に達しています。その先から来る水は数えていないので、値は少なめに出ている可能性があります。</td></tr>
 </table>
-<p>流量は FOL と同じく、セルごとの流出係数（DSM があれば樹冠の高さから、無ければ1つの値）× 降雨 × 面積から求めています。</p>
+<p>流量は、セルごとの流出係数（DSM があれば樹冠の高さから、無ければ1つの値）× 降雨 × 面積から求めています。</p>
 </section>
 
 <section>
@@ -136,7 +140,7 @@
 <p>計測したときに、水量計測帯へ来る水が通過している窪地があれば、値の下に橙色で知らせます。</p>
 <p>「流量を妨げるポイントは N か所あり、通過量 +Y m³ 程度を考慮しています。」</p>
 <ul>
-<li><strong>N か所</strong>：弱くならした DEM（FOL と同じならし方）で D8 の流れが行き止まる窪地のうち、そこを通って水量計測帯へ流れる面積が「設定」タブの「数える大きさ」（既定 50 m²）以上のものの数です。地図に印は付けません。0.5 m のような細かい DEM には小さな窪地が多いので、この値で知らせる窪地を絞ります。この値を変えても、ピーク・平均・総量は変わりません。</li>
+<li><strong>N か所</strong>：弱くならした DEM で D8 の流れが行き止まる窪地のうち、そこを通って水量計測帯へ流れる面積が「設定」タブの「数える大きさ」（既定 50 m²）以上のものの数です。地図に印は付けません。0.5 m のような細かい DEM には小さな窪地が多いので、この値で知らせる窪地を絞ります。この値を変えても、ピーク・平均・総量は変わりません。</li>
 <li><strong>通過量 +Y m³</strong>：数えた窪地を通過して水量計測帯へ来る水の量で、総量に含まれています。通過する面積 × 流出係数 × 総雨量で求めています（ピークには換算していません）。「注意」のカードには、通過する面積（ha）も並べます。</li>
 </ul>
 <p>値はどれも、DEM の細かさに左右される<strong>推定</strong>です。注記が出ているときの値は、窪地が水を止めずに通過させたときの値です。上流に池や、暗渠の無い大きな盛土のように本当に水を止める障壁があるときは、そこから上の分だけ値が多めに出ます。</p>
@@ -149,6 +153,7 @@
 <li>「GeoPackage…」で、事業計画の GeoPackage を選ぶか、新しい名前を入れて作ります。</li>
 <li>「レイヤー」で記録先を選びます。新しく分けたいとき（別の路線、暗渠と横断排水など）は「新規…」で名前を付けます。</li>
 <li>「記録」を押すと、点が1つ追加され、レイヤーはプロジェクトに読み込まれます。プロジェクトに無かったレイヤーは、レイヤーパネルの一番上に置き、点を赤い丸（1.5 mm、白の縁）で描いて「No. 番号」のラベル（9 pt、白の縁取り）を付けます。ラベルは点の右を優先し、記号の縁から離して置くので、点を隠しにくくしています。込み合った所で思う位置に出ないときは、QGIS のラベルツールで動かしてください。すでにプロジェクトにあるレイヤーは、場所も見た目も変えません。</li>
+<li>点と一緒に、計測したときの集水範囲・水量計測帯・A 点も、同じ GeoPackage の magnifier_catchments という表に残します（全レイヤー分を1つの表に、レイヤー名と番号で区別）。「記録」タブで点を見るときに使います。</li>
 <li>「フォルダで開く」で、記録先の GeoPackage があるフォルダを開けます（GeoPackage を選ぶまでは押せません）。</li>
 </ol>
 <table>
@@ -166,9 +171,10 @@
 <ul>
 <li>「レイヤー」で選んだレイヤーの点を、番号の順に1点ずつ見ます（「計測」タブの「レイヤー」と同じ選択です）。</li>
 <li>左右の矢印で前・次の点へ送ります。最後の点の次は最初の点に、最初の点の前は最後の点に戻ります。点がメイン地図の外にあるときは地図を動かし、点を中央にします。点は赤紫の丸で示し、一瞬光らせます。</li>
+<li>点を見ているあいだ、記録したときの集水範囲（青）・水量計測帯・A 点を、計測したときと同じ形で地図とレンズに出します。「計測」タブに戻ると、そのタブの計測結果の表示に戻ります。</li>
 <li>「エクスポート…」は、レイヤーの全点のカードを PDF に書き出します（A4、1枚に3点、点の間に切り取り用の点線）。値は折り返さず1行で書き、収まらない値があるときはカード全体の文字を同じだけ小さくします。続けて、全点が収まる地図の印刷レイアウトを開くので、仕上げはそこで行います。記録のレイヤーがプロジェクトに無いときは追加します。地図の点には、PDF と見比べられるよう「No. 番号」のラベルを付けます（記録で置いたときと同じ）。</li>
 <li>印刷レイアウトの地図には、左下に縮尺記号（0 の左に2区切り、右に4区切り）を置きます。地図の下は出典の欄で、作った時点でレイヤーパネルに表示していたレイヤーの出典を書きます。レイヤーのメタデータに権利表記があればそれを、無ければ OpenStreetMap と地理院タイルをアドレスから見分けて書きます。後でレイヤーを入れ替えたときは、出典の欄も直してください。</li>
-<li>このタブのあいだ、めがねは隠れます。「計測」タブに戻ると、また出ます。</li>
+<li>このタブのあいだ、レンズは隠れます。「計測」タブに戻ると、また出ます。</li>
 <li>流量は m³/10min（×600）と m³/h（×3600）の両方、集水面積は ha と m² の両方で示します。</li>
 <li>カードの下の行は、左が入力データ、右が記録した日時です。</li>
 <li>「注意」のカードの「妨げるポイント」「通過量」は、計測タブの橙の注記と同じ内容です。</li>
@@ -176,21 +182,20 @@
 </section>
 
 <section>
-<h2>見るだけのめがね</h2>
-<p>ラスタメニューの「FOL analysis magnifying glass」にある「FOL magnifying glass」は、地図を拡大（×4 か ×2）して見るだけのめがねです。ステータスの窓は出ず、DEM も要りません。水量計測帯や計測はありません。</p>
+<h2>見るだけのレンズ</h2>
+<p>ラスタメニューの「FOL analysis magnifying glass」にある「FOL magnifying glass」は、地図を拡大（×4 か ×2）して見るだけのレンズです。ステータスのウィンドウは出ず、DEM も要りません。水量計測帯や計測はありません。</p>
 <ul>
-<li>動かし方（ドラッグ、取っ手、ホイールでメイン地図の拡大縮小、微調整）は計測のめがねと同じです。めがねの大きさは、×2 で 2 割、×4 で 4 割大きくなります。</li>
-<li>めがねを右クリックすると、倍率（×4／×2）の切り替えと微調整のメニューが出ます。次に開くときは、前に使った倍率で始まります（最初は ×4）。</li>
+<li>動かし方（ドラッグ、取っ手、ホイールでメイン地図の拡大縮小、微調整）は計測のレンズと同じです。レンズの大きさは、×2 で 2 割、×4 で 4 割大きくなります。</li>
+<li>レンズを右クリックすると、倍率（×4／×2）の切り替えと微調整のメニューが出ます。次に開くときは、前に使った倍率で始まります（最初は ×4）。</li>
 <li>メニューの同じ項目をもう一度選ぶか、Esc（QGIS の画面を使っているとき）で閉じます。微調整中の Esc は、まず微調整を終わらせます。</li>
-<li>見るだけのめがねを出しているあいだは、計測（ツールバーのボタンとメニューの項目）は選べません。計測の窓を開いているあいだは、見るだけのめがねの項目は選べません。</li>
+<li>見るだけのレンズを使っているあいだは、計測（ツールバーのボタンとメニューの項目）は選べません。計測のウィンドウを開いているあいだは、見るだけのレンズの項目は選べません。</li>
 </ul>
 
 <h2>計算の考え方</h2>
 <ul>
-<li>DEM は、それぞれの高さから ±0.0001 m の範囲だけでならします（FOL 2.0 と同じ）。データの高さの刻みでできた平らな所に、わずかな傾きを付けるだけで、地形は実質変えません。</li>
-<li>流れは D8（最も急な下り方向の1方向）です。水量計測帯のどこかを通る水を、水量計測帯ごとにまとめて数えます（同じ水は1回だけ）。</li>
-<li>到達時間は傾斜と流速係数から、ピークは三角形の設計降雨・時間‐面積法・Clark の線形貯留から求めます（FOL 2.0 と同じ）。</li>
-<li>FOL は解析範囲全体を粗い時間刻みで計算します。このプラグインは地点ごとに細かい刻みで計算するので、同じセルのピークが FOL の地図の値と数 % ずれることがあります（平均・総量はほぼ一致します）。</li>
+<li>DEM は、それぞれの高さから ±0.0001 m の範囲だけでならします。データの高さの刻みでできた平らな所に、わずかな傾きを付けるだけで、地形は実質変えません。</li>
+<li>流れは、窪地を埋めた DEM の上で、水を低い隣のセルすべてに勾配に応じて分けてたどります（MFD）。水量計測帯へ届く水の量は、この分け方で数えます。到達時間は、埋めた DEM の上で最も急な下り方向（D8）の経路で数えます。水量計測帯のどこかを通る水を、水量計測帯ごとにまとめて数えます（同じ水は1回だけ）。</li>
+<li>到達時間は傾斜と流速係数から、ピークは三角形の設計降雨・時間‐面積法・Clark の線形貯留から求めます。</li>
 <li>水量計測帯は、斜め方向の流れが通り抜けないよう、上下方向に最低 1 m（セルの 2 倍以上）の厚みを持たせています。</li>
 <li>地形の水量計測帯は、DEM を少しならした等高線に沿って曲がります。ならす範囲は水量計測幅の 6 分の 1（5〜25 m）で、細かい凹凸では曲がらず、沢や尾根では等高線に合わせて曲がります。</li>
 </ul>
@@ -201,7 +206,7 @@
 <ul>
 <li>値は DEM と設計の降雨から推測したものです。水受けや暗渠の設計に使うときは、降雨強度や流出係数の取り方を、使う設計の基準に合わせて確認してください。</li>
 <li>大きな DEM では準備に時間とメモリが要ります（目安：400 万セルで数秒〜十数秒、約 1 GB）。FOL から来たものでない DEM が大きすぎる（約1600万セル超）ときは、メイン地図に表示している範囲だけを読むので、メイン地図を必要な範囲に合わせてから選んでください。</li>
-<li>FOL の解析フォルダは読むだけで、書き換えません。FOL の DSM が見つからないときは、流出係数を1つの値にして計算し、窓にそう表示します。</li>
+<li>FOL の解析フォルダは読むだけで、書き換えません。FOL の DSM が見つからないときは、流出係数を1つの値にして計算し、ウィンドウにそう表示します。</li>
 </ul>
 </section>
 </div>
@@ -212,7 +217,9 @@
 <section>
 <h2>What it does</h2>
 <p>Point the cross of the magnifying glass at a spot on a slope. The tool estimates, from a design storm, the water that crosses a <strong>band</strong> drawn along the contour at that spot. It is meant for sizing <strong>water catches</strong> on the uphill side and for placing <strong>cross drains</strong> when planning spur roads and machine trails in forests.</p>
-<p>It works from a DEM raster and a design storm. The flow is followed in the same way as the flow analysis of Forestry Operations Lite (FOL), so if you use FOL, the water is counted along the same flow lines you see on the FOL map (see the note in "Getting ready").</p>
+<p>It works from a DEM raster and a design storm.</p>
+<p>This is not a simulator that reproduces how water moves at the site.</p>
+<p>It uses the DEM and rainfall conditions to help you consider where to check in the field and what measures to take. Actual flow and water retention need to be checked on site.</p>
 </section>
 
 <section>
@@ -226,7 +233,7 @@
 <li><strong>Fine adjustment</strong>: press the dot in the middle of the handle, or right-click the glass, and the arrow keys move it by 2 px (the dot turns yellow; an orange ring on the rim and arrows at the lens's edge show it too). Held down, it moves on at an even pace after a short wait. Press the dot again, right-click, or press Esc to end it. Meanwhile the arrow keys do not move the main map.</li>
 <li>When the handle touches an edge of the screen, it swings round the large circle, like a spring, to the inner side (the large circle, the point, stays). If you held the glass by the small circle, the drag lets go there (grab it again to go on); held anywhere else, the drag goes on. In a corner it turns one step at a time.</li>
 <li>The large circle may reach beyond the screen, so spots near the screen edges can be measured; the handle and the cross stay on the screen. Where no swing applies, the handle slides along the edge.</li>
-<li>The glass stays on the screen of the status window. Moving the status window to another monitor brings the glass there too.</li>
+<li>The glass and the status window can be moved to different monitors independently. The glass can cross monitor boundaries; moving the status window does not move the glass.</li>
 </ul>
 <h3>The status window</h3>
 <table>
@@ -234,10 +241,11 @@
 <tr><th>Terrain / Road network</th><td>How the band is turned, and the list at the right. Terrain: along the contour at the cross; the list chooses the DEM to compute on (see "Getting ready"). Road network: along the nearest line (within 50 m) of the line layer chosen in the list; the DEM is the one chosen under Terrain.</td></tr>
 <tr><th>Measuring width</th><td>The length of the band across the slope. The water crossing it is measured.</td></tr>
 <tr><th>Glass</th><td>How the large circle shows the map. "Actual size" shows the map under it at the same scale. "Magnify ×2" and "×4" enlarge it, and the glass grows by a fifth and by two fifths (the enlarged picture is drawn in the background: just after a long move, or after the map is drawn again, a blurred picture shows for a moment). "Show" shows or hides the glass. Shown again away from the main map, it comes to the middle of the main map.</td></tr>
+<tr><th>Display unit (m³ / L)</th><td>The button at the bottom right of the results area switches the Measure tab: Peak, Mean and A between m³/s and L/s; Total and passing volume between m³ and L (1 m³ = 1,000 L). The button shows the current unit, which is kept for the next session. Only the display changes; no new measurement is needed. GeoPackage records, the Records tab and PDF units are unchanged.</td></tr>
 <tr><th>Rain line</th><td>The rain in use (peak intensity, total, hours) and the runoff coefficient. "FOL" when read from the FOL analysis.</td></tr>
 <tr><th>Results</th><td>Peak, Mean, Total, Catchment, A (one cell), and the notes below them (points hindering the flow, the DEM's edge); see "What the values mean".</td></tr>
 <tr><th>GeoPackage row</th><td>Where points are recorded; Measure and Record.</td></tr>
-<tr><th>Bottom row</th><td>Under the tabs, a line on the current state. Below it, left: language switch (shows the current language); right: the inscription.</td></tr>
+<tr><th>Bottom row</th><td>Under the tabs, a line on the current state. Below it, left: language switch (shows the current language); right: the developer credit.</td></tr>
 </table>
 <p>For the Records tab, see "Looking at the records" below; for the Settings tab, "Getting ready". The glass is shown or hidden with "Show"; it hides by itself while the Records tab is open. Closing the status window closes the glass too. The text size is fixed, whatever QGIS's font settings are.</p>
 </section>
@@ -246,7 +254,7 @@
 <h2>Getting ready</h2>
 <ol>
 <li>On the Measure tab, choose Terrain and, in the list at the right, the <strong>DEM to compute on</strong>. Only the project's rasters of one band of numbers (not 8-bit) are listed: colour images (such as orthophotos) and hillshades are not. Rasters such as slope or tree height cannot be told from a DEM, so check what you choose. The DEM must be in a projected CRS in metres. Preparing starts as soon as one is chosen; it takes a few seconds to a minute depending on the DEM, and QGIS stays usable. The whole DEM is read unless it is too large (about 16 million cells); then the part shown in the main map. Next time, the DEM chosen last time is chosen.</li>
-<li>On the Settings tab, set the <strong>rain and coefficients</strong> and, for <strong>points that hinder the flow</strong>, the area to count from (default 50 m²; "Default" brings it back), and press Save ("(not saved)" shows until then). Saving prepares again with the new values.</li>
+<li>On the Settings tab, set the <strong>rain and coefficients</strong> (default 50 mm/h, 100 mm, 6 h, runoff 0.8, velocity 0.3; "Default" brings them back, the grey fields taken from FOL staying) and, for <strong>points that hinder the flow</strong>, the area to count from (default 50 m²; "Default" brings it back), and press Save ("(not saved)" shows until then). Saving prepares again with the new values.</li>
 </ol>
 <h3>Note: if you use FOL</h3>
 <ul>
@@ -270,6 +278,7 @@
 
 <section>
 <h2>What the values mean</h2>
+<p>The units below are for the m³ display. In the L display, water volumes and flow rates are shown multiplied by 1,000.</p>
 <table>
 <tr><th>Peak</th><td>The highest flow crossing the band during the design storm [m³/s], for the whole band (B).</td></tr>
 <tr><th>Mean</th><td>The total runoff divided by the storm hours plus the travel time [m³/s].</td></tr>
@@ -279,7 +288,7 @@
 <tr><th>Orange note</th><td>Shown when points upstream hinder the flow (hollows where it ends): how many, and the water passing them (included in the values). See "Points that hinder the flow, and estimates".</td></tr>
 <tr><th>Red note</th><td>The catchment reaches the edge of the DEM or NoData: water from beyond is not counted, so the values may be low.</td></tr>
 </table>
-<p>As in FOL, flow is runoff coefficient per cell (from canopy height when a DSM is available, otherwise one value) × rain × area.</p>
+<p>Flow is runoff coefficient per cell (from canopy height when a DSM is available, otherwise one value) × rain × area.</p>
 </section>
 
 <section>
@@ -289,7 +298,7 @@
 <p>When water coming to the band passes such hollows, an orange note under the values says so:</p>
 <p>"The flow is hindered at N points; about +Y m³ passing them is taken into account."</p>
 <ul>
-<li><strong>N points</strong>: how many hollows of the weakly smoothed DEM (smoothed as in FOL) end the D8 flow upstream of the band, counting those through which at least the area set on the Settings tab ("Count from", default 50 m²) drains to the band. They are not marked on the map. Fine DEMs such as 0.5 m have many small hollows; this value leaves them out of the note. It does not change the peak, mean or total.</li>
+<li><strong>N points</strong>: how many hollows of the weakly smoothed DEM end the D8 flow upstream of the band, counting those through which at least the area set on the Settings tab ("Count from", default 50 m²) drains to the band. They are not marked on the map. Fine DEMs such as 0.5 m have many small hollows; this value leaves them out of the note. It does not change the peak, mean or total.</li>
 <li><strong>+Y m³ passing</strong>: the water that comes to the band through the counted hollows; it is included in the total. It is the area passing them × runoff coefficient × total rainfall (it is not turned into a peak). The Notes card also gives that area (ha).</li>
 </ul>
 <p>All values are <strong>estimates</strong> that depend on the DEM's cell size. While the note shows, the values are those with the hollows letting the water through. Where a pond, or a large fill without a culvert, really holds the water back upstream, the values are high by what comes from above it.</p>
@@ -302,6 +311,7 @@
 <li>GeoPackage…: choose the GeoPackage of the project plan, or type a new name to create it.</li>
 <li>Layer: where points go. For a new group (another road line, culverts and cross drains, …) use New… and give a name.</li>
 <li>Record adds one point; the layer is loaded into the project. A layer not yet in the project is put at the top of the layer tree, its points drawn as red circles (1.5 mm, white rim) labelled "No. n" (9 pt, white outline). The labels go to the right of the points first and keep off the markers, so that they hide no point; where points crowd and a label is not where it should be, move it with QGIS's label tools. A layer already in the project keeps its place and style.</li>
+<li>With the point, its catchment, band and point A as measured are kept in the same GeoPackage, in a table named magnifier_catchments (one table for all the layers, told apart by layer name and number). The Records tab shows them.</li>
 <li>Open folder opens the folder of the GeoPackage the points are recorded in (it can be pressed once a GeoPackage is chosen).</li>
 </ol>
 <table>
@@ -319,6 +329,7 @@
 <ul>
 <li>The points of the chosen layer, one at a time, in the order of their numbers (the same layer as on the Measure tab).</li>
 <li>The arrows go to the previous or next point; after the last point comes the first again, and before the first the last. When the point is off the main map, the map moves to put it in the middle. The point is marked with a magenta circle and flashes.</li>
+<li>While a point is shown, its catchment (blue), band and point A as recorded are drawn on the map and in the glass, as when it was measured. Back on the Measure tab, the drawing of that tab's own result comes back.</li>
 <li>"Export…" writes the cards of all the points of the layer to a PDF (A4, three points a sheet, a dashed line between them to cut along). Each value is on one line: when one does not fit, the text of all the cards is made smaller alike. Then it opens a print layout whose map holds all the points, to finish there. When the layer is not in the project it is added. The points are labelled "No. n", as when recorded, to match the PDF.</li>
 <li>The map of the print layout has a scale bar at its lower left (two segments left of 0, four right of it). Below the map are the sources of the layers shown in the layer tree when the layout is made: the rights in a layer's metadata, or else OpenStreetMap and GSI tiles told from their addresses. When the layers are changed afterwards, change the sources too.</li>
 <li>The glass is hidden while this tab is open, and comes back on the Measure tab.</li>
@@ -340,10 +351,9 @@
 
 <h2>How it is computed</h2>
 <ul>
-<li>The DEM is smoothed only within ±0.0001 m of each height (as FOL 2.0): flats made by the height steps of the data get a tiny slope; the ground is practically unchanged.</li>
-<li>The flow is D8 (one direction, the steepest descent). All water passing any cell of the band is counted together, each drop once.</li>
-<li>Travel time comes from slope and the velocity coefficient; the peak from a triangular design storm, time-area routing and a Clark linear reservoir (as FOL 2.0).</li>
-<li>FOL computes the whole area with coarse time steps; this tool computes each point with fine steps, so a cell's peak can differ from FOL's map by a few percent (mean and total agree closely).</li>
+<li>The DEM is smoothed only within ±0.0001 m of each height: flats made by the height steps of the data get a tiny slope; the ground is practically unchanged.</li>
+<li>The flow is followed on the DEM with its hollows filled, the water of each cell shared among all its lower neighbours by their slopes (MFD): this sharing gives how much water reaches the band. Travel time follows the steepest descent (D8) on the filled DEM. All water passing any cell of the band is counted together, each drop once.</li>
+<li>Travel time comes from slope and the velocity coefficient; the peak from a triangular design storm, time-area routing and a Clark linear reservoir.</li>
 <li>The band is at least 1 m (and two cells) deep across the slope, so diagonal flow cannot slip through it.</li>
 </ul>
 </section>

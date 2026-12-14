@@ -105,8 +105,9 @@ def result_shapes(canvas, crs_wkt, corners, catchment, a_xy):
         geom.transform(xform)
         shapes.append(_shape(geom, "polygon", CATCH_COLOR, width=1,
                              fill=QColor(0, 150, 220, 45)))
-    shapes.append(_shape(_band_geometry(corners, xform), "polygon",
-                         BAND_COLOR, halo=True))
+    if corners:
+        shapes.append(_shape(_band_geometry(corners, xform), "polygon",
+                             BAND_COLOR, halo=True))
     if a_xy is not None:
         shapes.append(_shape(_point(a_xy[0], a_xy[1], xform), "point",
                              A_COLOR, icon="circle", size=9))

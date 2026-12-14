@@ -12,15 +12,14 @@ from qgis.PyQt.QtCore import (
     QEvent,
     QObject,
     QPointF,
-    QRectF,
     QSettings,
     Qt,
     pyqtSignal,
 )
-from qgis.PyQt.QtGui import QGuiApplication, QWheelEvent
+from qgis.PyQt.QtGui import QWheelEvent
 from qgis.PyQt.QtWidgets import QActionGroup, QApplication, QMenu
 
-from .glass_widget import GLASS_SCALES, GourdGlass, _key
+from .glass_widget import GLASS_SCALES, GourdGlass, _key, desktop_available_rect
 from .i18n import tr
 from .lens import LensSource
 from .settings_panel import PREFIX
@@ -92,15 +91,9 @@ class ViewGlass(QObject):
     # ── showing and closing ──
 
     def show(self):
-        main = self.iface.mainWindow()
-        screen = main.screen() if hasattr(main, "screen") else None
-        if screen is None:
-            screen = QGuiApplication.primaryScreen()
-        rect = QRectF(screen.availableGeometry())
         middle = QPointF(self.canvas.mapToGlobal(self.canvas.rect().center()))
         self.glass.set_scale(GLASS_SCALES.get(self.magnification, 1.0))
-        self.glass.set_bounds(rect, middle if rect.contains(middle)
-                              else rect.center())
+        self.glass.set_bounds(desktop_available_rect(), middle)
         self.glass.show()
         self.glass.raise_()
         QApplication.instance().installEventFilter(self)

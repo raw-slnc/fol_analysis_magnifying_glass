@@ -2,8 +2,8 @@
 """The status window: settings, results and recording.
 
 It works with the gourd-shaped glass (glass_widget): the glass's lens centre
-is the point measured, the point of the main map under it. The glass stays
-on the screen of this window and moves with it to another monitor.
+is the point measured, the point of the main map under it. The glass and
+this window can be moved independently across monitors.
 """
 
 import datetime
@@ -36,7 +36,6 @@ from qgis.PyQt.QtCore import (
 from qgis.PyQt.QtGui import (
     QColor,
     QDesktopServices,
-    QGuiApplication,
     QIcon,
 )
 from qgis.PyQt.QtWidgets import (
@@ -63,9 +62,12 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from . import export as exporter
+from .layer_combo import TreeOrderLayerComboBox
 from . import record as recorder
 from .core import flow_model, sources
-from .glass_widget import GLASS_SCALES, NUDGE_PX, GourdGlass
+from .glass_widget import (
+    GLASS_SCALES, NUDGE_PX, GourdGlass, desktop_available_rect,
+)
 from .i18n import (
     ENGLISH,
     JAPANESE,
@@ -121,8 +123,8 @@ def _card_style(widget):
     return CARD_STYLE.format(border=border.name())
 
 
-# The maker's inscription at the bottom right. An empty string removes it.
-INSCRIPTION = "nagashima glass tool"
+# The developer credit at the bottom right. An empty string removes it.
+INSCRIPTION = "Developed by Avid Tree Work"
 MANUAL_FILE = "manual_fol_analysis_magnifying_glass.html"
 # The window's own icon (its title bar, the task bar, Alt+Tab).
 ICON_FILE = "icon.svg"
@@ -217,12 +219,12 @@ def _passed_text(area_ha, total_m3):
     return parts[0] if parts else "-"
 
 
-def _hindered_text(count, total_m3):
+def _hindered_text(count, total, unit="m³"):
     """The comment on the points that hinder the flow (estimated)."""
     return tr(f"The flow is hindered at {count} points; about "
-              f"+{_fmt(total_m3)} m³ passing them is taken into account.",
-              f"流量を妨げるポイントは {count} か所あり、通過量 +{_fmt(total_m3)} "
-              "m³ 程度を考慮しています。")
+              f"+{_fmt(total)} {unit} passing them is taken into account.",
+              f"流量を妨げるポイントは {count} か所あり、通過量 +{_fmt(total)} "
+              f"{unit} 程度を考慮しています。")
 
 
 FOL_NO_DEM_ADVICE = (
@@ -412,12 +414,15 @@ class StatusWindow(QDialog):
         self.rainFromFol = set()
         self.result = None
         self._resultKey = None
+        # The drawing of the result (crs_wkt, band, catchment, A), drawn
+        # again on coming back from the Records tab.
+        self._resultShapes = None
         self._worker = None
         self._closing = False
         self._point = None          # main map point under the lens
-        self._screenHooked = False
         self.gpkgPath = ""
         self.records = []           # (point, values) of the Records tab
+        self.recordAreas = {}       # number: the kept catchment, band, A
         self.recordsCrs = None
         self.recordIndex = 0
         self.recordMarker = None
@@ -494,7 +499,8 @@ class StatusWindow(QDialog):
         mode.setSpacing(6)
         self.terrainLabel = QLabel()
         self.roadCheck = QCheckBox()
-        self.demCombo = _fixed_combo(QgsMapLayerComboBox())
+        # In the order of the layer panel, not by name.
+        self.demCombo = _fixed_combo(TreeOrderLayerComboBox())
         self.demCombo.setFilters(Qgis.LayerFilter.RasterLayer)
         self.demCombo.setAllowEmptyLayer(True)
         self.roadCombo = _fixed_combo(QgsMapLayerComboBox())
@@ -576,7 +582,19 @@ class StatusWindow(QDialog):
         self.edgeLabel.setStyleSheet("color: #b00000;")
         for label in (self.hinderLabel, self.edgeLabel):
             label.setMinimumHeight(label.fontMetrics().height())
-            layout.addWidget(label)
+        layout.addWidget(self.hinderLabel)
+        resultBottom = QHBoxLayout()
+        resultBottom.setSpacing(6)
+        resultBottom.addWidget(self.edgeLabel, 1)
+        self.unitButton = QToolButton()
+        self.unitButton.setCheckable(True)
+        self.unitButton.setText("m³")
+        self.unitButton.setFixedWidth(max(
+            self.unitButton.sizeHint().width(),
+            self.unitButton.fontMetrics().horizontalAdvance("L") + 20))
+        self.unitButton.toggled.connect(self._display_unit_changed)
+        resultBottom.addWidget(self.unitButton, 0, Qt.AlignmentFlag.AlignBottom)
+        layout.addLayout(resultBottom)
         layout.addWidget(_separator())
 
         gpkg = QHBoxLayout()
@@ -647,6 +665,8 @@ class StatusWindow(QDialog):
         self.languageButton.clicked.connect(self._switch_language)
         self.inscription = QLabel(INSCRIPTION)
         self.inscription.setStyleSheet("color: #888;")
+        self.inscription.setAlignment(Qt.AlignmentFlag.AlignRight
+                                      | Qt.AlignmentFlag.AlignVCenter)
         self.inscription.setVisible(bool(INSCRIPTION))
         bottom.addWidget(self.languageButton)
         bottom.addStretch(1)
@@ -786,7 +806,7 @@ class StatusWindow(QDialog):
             "Length of the band across the slope. The water crossing it is "
             "measured.",
             "斜面を横切る水量計測帯の長さ。これを越える水を測ります。"))
-        set_text(self.glassLabel, "Glass", "めがね")
+        set_text(self.glassLabel, "Glass", "レンズ")
         names = (tr("Actual size", "等倍"),
                  tr("Magnify ×2", "拡大 ×2"),
                  tr("Magnify ×4", "拡大 ×4"))
@@ -794,13 +814,14 @@ class StatusWindow(QDialog):
             self.magCombo.setItemText(i, text)
         self.magCombo.setToolTip(tr(
             "How the lens shows the main map under it.",
-            "めがねの中に、真下のメイン地図をどう映すか。"))
+            "レンズの中に、真下のメイン地図をどう映すか。"))
         set_text(self.glassButton, "Show", "表示")
         self.glassButton.setToolTip(tr(
             "Show or hide the glass. Shown again away from the main map, it "
             "comes to the middle of the main map.",
-            "めがねを表示する・隠す。メイン地図から外れた所で表示し直すと、"
+            "レンズを表示する・隠す。メイン地図から外れた所で表示し直すと、"
             "メイン地図の中央に出ます。"))
+        self._update_unit_button()
         names = {
             "peak": ("Peak", "ピーク"),
             "mean": ("Mean", "平均"),
@@ -848,7 +869,7 @@ class StatusWindow(QDialog):
         self.settingsPanel.retranslate()
         self.tabs.setTabToolTip(0, tr(
             "Measure at the point under the glass, and record it.",
-            "めがねの下の地点を測り、記録します。"))
+            "レンズの下の地点を測り、記録します。"))
         self.tabs.setTabToolTip(1, tr(
             "The recorded points of the layer, one at a time.",
             "レイヤーに記録した点を、1点ずつ見ます。"))
@@ -901,6 +922,11 @@ class StatusWindow(QDialog):
         self.magCombo.setCurrentIndex(
             MAGNIFICATIONS.index(mag) if mag in MAGNIFICATIONS else 0)
         self.magCombo.blockSignals(False)
+        self.unitButton.blockSignals(True)
+        self.unitButton.setChecked(
+            s.value(PREFIX + "display_volume_unit", "m³") == "L")
+        self.unitButton.blockSignals(False)
+        self._update_unit_button()
         self.glass.blockSignals(True)
         self.glass.set_scale(GLASS_SCALES.get(self._magnification(), 1.0))
         self.glass.blockSignals(False)
@@ -926,6 +952,8 @@ class StatusWindow(QDialog):
         s.setValue(GEOMETRY_KEY, self.saveGeometry())
         s.setValue(PREFIX + "width_m", self.widthSpin.value())
         s.setValue(PREFIX + "magnification", self._magnification())
+        s.setValue(PREFIX + "display_volume_unit",
+                   "L" if self.unitButton.isChecked() else "m³")
         s.setValue(PREFIX + "handle_angle", int(round(self.glass.angle)))
         s.setValue(PREFIX + "mode",
                    "road" if self.roadCheck.isChecked() else "terrain")
@@ -949,8 +977,7 @@ class StatusWindow(QDialog):
             self.glass.raise_()
             return
         self._closing = False
-        self._hook_screen()
-        self.glass.set_bounds(self._screen_rect(), self._map_middle())
+        self.glass.set_bounds(desktop_available_rect(), self._map_middle())
         self.glass.show()
         self._follow()
         if self.model is None and self._worker is None:
@@ -959,40 +986,10 @@ class StatusWindow(QDialog):
             else:
                 self._show_ready()
 
-    def _screen_rect(self):
-        screen = self.screen() if hasattr(self, "screen") else None
-        if screen is None:
-            screen = QGuiApplication.primaryScreen()
-        return QRectF(screen.availableGeometry())
-
     def _map_middle(self):
-        """The middle of the main map on the screen, or of this window's
-        screen when the main map is on another one."""
-        rect = self._screen_rect()
-        middle = QPointF(self.mainCanvas.mapToGlobal(
+        """The main map's global centre, independent of this window's monitor."""
+        return QPointF(self.mainCanvas.mapToGlobal(
             self.mainCanvas.rect().center()))
-        return middle if rect.contains(middle) else rect.center()
-
-    def _hook_screen(self):
-        handle = self.windowHandle()
-        if handle is not None and not self._screenHooked:
-            handle.screenChanged.connect(self._screen_changed)
-            self._screenHooked = True
-
-    def _screen_changed(self, screen):
-        """The glass follows this window to another monitor, keeping its
-        place relative to the screen."""
-        if screen is None:
-            return
-        old = self.glass.bounds
-        new = QRectF(screen.availableGeometry())
-        center = new.center()
-        if not old.isEmpty():
-            c = self.glass.center
-            center = QPointF(
-                new.left() + (c.x() - old.left()) / old.width() * new.width(),
-                new.top() + (c.y() - old.top()) / old.height() * new.height())
-        self.glass.set_bounds(new, center)
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -1140,7 +1137,7 @@ class StatusWindow(QDialog):
             self._status(tr(
                 "Fine adjustment: the arrow keys move the glass by "
                 f"{NUDGE_PX} px. Right-click or Esc ends it.",
-                f"微調整：十字キーでめがねを {NUDGE_PX} px ずつ動かします。"
+                f"微調整：十字キーでレンズを {NUDGE_PX} px ずつ動かします。"
                 "右クリックか Esc で終わります。"))
 
     def _follow(self, *_args):
@@ -1247,12 +1244,12 @@ class StatusWindow(QDialog):
                             "レイヤーもそこに出ます）。"),
             "off_map": tr("The glass is not over the main map: drag it "
                           "there.",
-                          "めがねがメイン地図の上にありません。メイン地図の"
+                          "レンズがメイン地図の上にありません。メイン地図の"
                           "上へ動かしてください。"),
             "no_glass": tr("The glass is hidden: press Show.",
-                           "めがねが隠れています。「表示」を押してください。"),
+                           "レンズが隠れています。「表示」を押してください。"),
             "outside": tr("The lens centre is outside the prepared DEM.",
-                          "めがねの中心が、準備した DEM の外にあります。"),
+                          "レンズの中心が、準備した DEM の外にあります。"),
             "no_road": tr(f"No line of the road layer within "
                           f"{ROAD_SEARCH_M:g} m of the point.",
                           f"地点から {ROAD_SEARCH_M:g} m 以内に路網の線が"
@@ -1279,6 +1276,19 @@ class StatusWindow(QDialog):
 
     # ── measuring ──
 
+    def _update_unit_button(self):
+        self.unitButton.setText("L" if self.unitButton.isChecked() else "m³")
+        self.unitButton.setToolTip(wrapped_tip(tr(
+            "Switch the Measure tab between m³ and L (flow: m³/s or L/s). "
+            "Only the display changes; GeoPackage records remain in m³ and m³/s.",
+            "計測タブの表示を m³／L（流量は m³/s／L/s）で切り替えます。"
+            "表示だけを変え、GeoPackage への記録は m³・m³/s のままです。")))
+
+    def _display_unit_changed(self, _checked):
+        self._update_unit_button()
+        if self.result is not None:
+            self._show_result()
+
     def _key(self, x, y, line):
         return (round(x, 3), round(y, 3),
                 tuple((round(px, 3), round(py, 3)) for px, py in line),
@@ -1301,9 +1311,13 @@ class StatusWindow(QDialog):
         self._resultKey = self._key(x, y, line)
         geom = catchment_geometry(self.model, result["catchment"])
         corners = self.model.line_band_polygon(line)
+        self._resultShapes = (self.model.crs_wkt, corners, geom,
+                              result["a_xy"])
         for overlay in self.overlays:
-            overlay.show_result(self.model.crs_wkt, corners, geom,
-                                result["a_xy"])
+            overlay.show_result(*self._resultShapes)
+        for label in list(self.resultValues.values()) + [
+                self.hinderLabel, self.edgeLabel]:
+            label.setEnabled(True)
         self._show_result()
         self.recordButton.setEnabled(True)
         self._status(tr("Measured. Record adds the point to the layer.",
@@ -1331,20 +1345,20 @@ class StatusWindow(QDialog):
     def _show_result(self):
         r = self.result
         values = self.resultValues
-        for label in list(values.values()) + [self.hinderLabel,
-                                              self.edgeLabel]:
-            label.setEnabled(True)
-        values["peak"].setText(f"{_fmt(r['peak'])} m³/s")
-        values["mean"].setText(f"{_fmt(r['mean'])} m³/s")
-        values["total"].setText(f"{r['total']:,.1f} m³"
+        factor, unit = ((1000.0, "L") if self.unitButton.isChecked()
+                        else (1.0, "m³"))
+        values["peak"].setText(f"{_fmt(r['peak'] * factor)} {unit}/s")
+        values["mean"].setText(f"{_fmt(r['mean'] * factor)} {unit}/s")
+        values["total"].setText(f"{r['total'] * factor:,.1f} {unit}"
                                 + _over_hours(r.get("duration_h")))
         values["area"].setText(
             f"{r['area_m2'] / 10000.0:.4f} ha · Tc "
             f"{r['tc_h'] * 60.0:.1f} min")
         values["ab"].setText(
-            f"{_fmt(r['a_peak'])} m³/s · A÷B {r['a_ratio']:.2f}")
+            f"{_fmt(r['a_peak'] * factor)} {unit}/s · A÷B {r['a_ratio']:.2f}")
         self.hinderLabel.setText(_hindered_text(
-            r["breaks"], r["passed_total_m3"]) if r["breaks"] else "")
+            r["breaks"], r["passed_total_m3"] * factor, unit)
+            if r["breaks"] else "")
         if r["reaches_edge"]:
             self.edgeLabel.setText(tr(
                 "The catchment reaches the DEM's edge or NoData: the values "
@@ -1387,7 +1401,7 @@ class StatusWindow(QDialog):
         # The data's name is in the Terrain list: not repeated here.
         text = tr(f"Ready ({self.model.cell:g} m cells). Put the glass on "
                   "the point and press Measure.",
-                  f"準備完了（セル {self.model.cell:g} m）。めがねを地点に"
+                  f"準備完了（セル {self.model.cell:g} m）。レンズを地点に"
                   "合わせて「計測」を押してください。")
         if source.get("dsm_note") == "missing":
             text += tr(" No DSM: one runoff coefficient.",
@@ -1451,6 +1465,7 @@ class StatusWindow(QDialog):
         # Free the old model first: the new one may be large.
         self.model = None
         self.result = None
+        self._resultShapes = None
         for overlay in self.overlays:
             overlay.clear()
         for label in self.resultValues.values():
@@ -1687,9 +1702,13 @@ class StatusWindow(QDialog):
             "recorded": datetime.datetime.now().isoformat(timespec="seconds"),
         }
         name = self.layerCombo.currentText().strip()
+        area = None
+        if self._resultShapes is not None:
+            _crs, corners, geom, a_xy = self._resultShapes
+            area = {"catchment": geom, "band": corners, "a": a_xy}
         try:
             number = recorder.record(self.gpkgPath, name, self.model.crs_wkt,
-                                     r["x"], r["y"], values)
+                                     r["x"], r["y"], values, area=area)
         except Exception as exc:  # noqa: BLE001  shown to the user
             self._status(tr(f"The point could not be recorded: {exc}",
                             f"記録できませんでした：{exc}"))
@@ -1710,6 +1729,12 @@ class StatusWindow(QDialog):
             self._load_records()
             return
         self._clear_marker()
+        # Back to the Measure tab: its own result again, or nothing.
+        for overlay in self.overlays:
+            if self.result is not None and self._resultShapes is not None:
+                overlay.show_result(*self._resultShapes)
+            else:
+                overlay.clear()
         self._follow()
 
     def _layer_chosen(self, *_args):
@@ -1735,10 +1760,11 @@ class StatusWindow(QDialog):
         if 0 <= self.recordIndex < len(self.records):
             current = self.records[self.recordIndex][1].get("no")
         name = self.layerCombo.currentText().strip()
-        self.records, self.recordsCrs = [], None
+        self.records, self.recordsCrs, self.recordAreas = [], None, {}
         if self.gpkgPath and name in recorder.point_layers(self.gpkgPath):
             self.recordsCrs, self.records = recorder.read_points(
                 self.gpkgPath, name)
+            self.recordAreas = recorder.read_areas(self.gpkgPath, name)
         numbers = [values.get("no") for _point, values in self.records]
         if current is not None and current in numbers:
             self.recordIndex = numbers.index(current)
@@ -1773,6 +1799,7 @@ class StatusWindow(QDialog):
             self.recordSource.setText("")
             self.recordTime.setText("")
             self._clear_marker()
+            self._show_record_area(None)
             return
         point, values = self.records[self.recordIndex]
         self.recordTitle.setText(
@@ -1785,8 +1812,20 @@ class StatusWindow(QDialog):
             "color: #b00000;" if edge else "")
         self.recordSource.setText(texts["source"])
         self.recordTime.setText(texts["recorded"])
+        self._show_record_area(values.get("no"))
         if focus:
             self._focus_record(point)
+
+    def _show_record_area(self, number):
+        """The catchment, band and A kept with record number, drawn as the
+        Measure tab draws them (nothing when none was kept)."""
+        area = self.recordAreas.get(number) if number is not None else None
+        for overlay in self.overlays:
+            if area is None:
+                overlay.clear()
+            else:
+                crs_wkt, catchment, band, a_xy = area
+                overlay.show_result(crs_wkt, band or [], catchment, a_xy)
 
     def _export(self):
         """The cards of all the points of the layer as a PDF (three points a

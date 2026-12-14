@@ -9,8 +9,8 @@ a spring, to the inner side. If the glass was held by the handle the drag
 lets go there; held anywhere else, the drag goes on. The handle points to one
 of four diagonals (0 = up, clockwise): 45, 135, 225, 315.
 
-The lens may reach beyond the screen's edges; the handle and the cross (the
-lens centre) stay on the screen.
+The glass can cross monitor boundaries. The lens may reach beyond the
+desktop's outer edges; the handle and the cross stay inside its bounds.
 
 The button in the middle of the handle (or a right click on the glass)
 starts the fine adjustment (the button turns yellow): the arrow keys move
@@ -35,6 +35,7 @@ from qgis.PyQt.QtGui import (
     QBitmap,
     QBrush,
     QColor,
+    QGuiApplication,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -85,6 +86,14 @@ BODY_LINE = QColor(28, 40, 33)
 def _key(value):
     """A key as a plain number (Qt 5 and Qt 6 give keys differently)."""
     return value.value if hasattr(value, "value") else int(value)
+
+
+def desktop_available_rect():
+    """The available desktop bounds across all monitors, in Qt coordinates."""
+    rect = QRectF()
+    for screen in QGuiApplication.screens():
+        rect = rect.united(QRectF(screen.availableGeometry()))
+    return rect
 
 
 # Arrow key -> direction on the screen.
@@ -217,7 +226,7 @@ class GourdGlass(QWidget):
         self._size()
         self.angle = 135.0
         self.center = QPointF(0.0, 0.0)   # lens centre on the screen
-        self.bounds = QRectF()            # the screen the glass stays in
+        self.bounds = QRectF()            # available desktop bounds
         self._origin = QPointF()          # lens centre in the window
         self._grab = None                 # lens centre - mouse, dragging
         self._by_handle = False           # the drag holds the handle
@@ -314,7 +323,7 @@ class GourdGlass(QWidget):
         self.update()
 
     def set_bounds(self, rect, center=None):
-        """Keep the glass inside rect (a screen's available area), with the
+        """Keep the glass inside rect (the available desktop bounds), with the
         lens centre at center (or where it is)."""
         self.bounds = QRectF(rect)
         self.place(self.center if center is None else center)

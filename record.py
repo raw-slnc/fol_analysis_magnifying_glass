@@ -3,6 +3,8 @@
 
 One GeoPackage per project plan; one point layer per road line or per kind
 (culverts, cross drains). Each record is one point with the measured values.
+Its catchment, band and A are kept beside it, in one polygon table of the
+GeoPackage for all the layers (AREAS_TABLE), to be shown again on the map.
 """
 
 import os
@@ -56,6 +58,18 @@ FIELDS = [
     ("recorded", ogr.OFTString),
 ]
 
+# The catchments of the records of all the point layers: the catchment as
+# the geometry, the point layer and number it belongs to, the band (its
+# outline as WKT) and A, in the table's CRS.
+AREAS_TABLE = "magnifier_catchments"
+AREA_FIELDS = [
+    ("layer", ogr.OFTString),
+    ("no", ogr.OFTInteger),
+    ("band_wkt", ogr.OFTString),
+    ("a_x", ogr.OFTReal),
+    ("a_y", ogr.OFTReal),
+]
+
 _POINT_TYPES = {
     ogr.wkbPoint, ogr.wkbPoint25D, ogr.wkbPointM, ogr.wkbPointZM,
 }
@@ -86,6 +100,9 @@ def _ensure_layer(path, name, crs_wkt):
     else:
         ds = ogr.GetDriverByName("GPKG").CreateDataSource(path)
     layer = ds.GetLayerByName(name)
+    if layer is not None and layer.GetGeomType() not in _POINT_TYPES:
+        ds = None
+        raise RuntimeError(f"{name} is not a point layer.")
     if layer is None:
         srs = osr.SpatialReference(wkt=crs_wkt)
         srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
@@ -149,8 +166,10 @@ def project_layer(path, name):
     return layer
 
 
-def record(path, name, crs_wkt, x, y, values):
-    """Add one point (x, y in crs_wkt) with values {field: value}.
+def record(path, name, crs_wkt, x, y, values, area=None):
+    """Add one point (x, y in crs_wkt) with values {field: value}, and its
+    area: {"catchment": QgsGeometry or None, "band": [(x, y)] (the band's
+    outline), "a": (x, y) or None}, all in crs_wkt.
 
     Returns the record number given to the point.
     """
@@ -182,7 +201,97 @@ def record(path, name, crs_wkt, x, y, values):
         raise RuntimeError("The point could not be written.")
     layer.updateExtents()
     layer.triggerRepaint()
+    if area is not None:
+        with exceptions():
+            _write_area(path, name, number, crs_wkt, area)
     return number
+
+
+def _write_area(path, name, number, crs_wkt, area):
+    """Keep the area of record number of layer name (in place of one of
+    the same number, left by a point deleted since)."""
+    ds = ogr.Open(path, 1)
+    table = ds.GetLayerByName(AREAS_TABLE)
+    if table is None:
+        srs = osr.SpatialReference(wkt=crs_wkt)
+        srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+        table = ds.CreateLayer(AREAS_TABLE, srs, ogr.wkbMultiPolygon,
+                               options=["GEOMETRY_NAME=geom", "FID=fid"])
+        for field, kind in AREA_FIELDS:
+            table.CreateField(ogr.FieldDefn(field, kind))
+    table_wkt = table.GetSpatialRef().ExportToWkt()
+    xform = None
+    source = QgsCoordinateReferenceSystem.fromWkt(crs_wkt)
+    target = QgsCoordinateReferenceSystem.fromWkt(table_wkt)
+    if source != target:
+        xform = QgsCoordinateTransform(source, target, QgsProject.instance())
+
+    def placed(geom):
+        geom = QgsGeometry(geom)
+        if xform is not None:
+            geom.transform(xform)
+        return geom
+
+    quoted = name.replace("'", "''")
+    table.SetAttributeFilter(f"layer = '{quoted}' AND no = {int(number)}")
+    old = [feature.GetFID() for feature in table]
+    table.SetAttributeFilter(None)
+    for fid in old:
+        table.DeleteFeature(fid)
+    feature = ogr.Feature(table.GetLayerDefn())
+    feature.SetField("layer", name)
+    feature.SetField("no", int(number))
+    band = area.get("band")
+    if band:
+        outline = QgsGeometry.fromPolygonXY(
+            [[QgsPointXY(px, py) for px, py in band]])
+        feature.SetField("band_wkt", placed(outline).asWkt())
+    a_xy = area.get("a")
+    if a_xy is not None:
+        a = placed(QgsGeometry.fromPointXY(QgsPointXY(*a_xy))).asPoint()
+        feature.SetField("a_x", a.x())
+        feature.SetField("a_y", a.y())
+    catchment = area.get("catchment")
+    if catchment is not None and not catchment.isEmpty():
+        geom = placed(catchment)
+        geom.convertToMultiType()
+        feature.SetGeometry(ogr.CreateGeometryFromWkb(bytes(geom.asWkb())))
+    table.CreateFeature(feature)
+    ds = None
+
+
+def read_areas(path, name):
+    """The kept areas of the records of layer name: {number: (crs_wkt,
+    catchment QgsGeometry or None, band outline [(x, y)] or None, A (x, y)
+    or None)}; {} when there are none."""
+    if not path or not os.path.isfile(path):
+        return {}
+    layer = QgsVectorLayer(f"{path}|layername={AREAS_TABLE}", AREAS_TABLE,
+                           "ogr")
+    if not layer.isValid():
+        return {}
+    crs_wkt = layer.crs().toWkt()
+    quoted = name.replace("'", "''")
+    layer.setSubsetString(f"\"layer\" = '{quoted}'")
+    areas = {}
+    for feature in layer.getFeatures():
+        try:
+            number = int(_plain(feature["no"]))
+        except (TypeError, ValueError):
+            continue
+        geom = feature.geometry()
+        catchment = None if geom is None or geom.isEmpty() \
+            else QgsGeometry(geom)
+        band = None
+        wkt = _plain(feature["band_wkt"])
+        if wkt:
+            outline = QgsGeometry.fromWkt(wkt)
+            if not outline.isEmpty():
+                band = [(p.x(), p.y()) for p in outline.asPolygon()[0]]
+        a_x, a_y = _plain(feature["a_x"]), _plain(feature["a_y"])
+        a_xy = (a_x, a_y) if a_x is not None and a_y is not None else None
+        areas[number] = (crs_wkt, catchment, band, a_xy)
+    return areas
 
 
 def _plain(value):

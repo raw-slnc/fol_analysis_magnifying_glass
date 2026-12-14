@@ -138,7 +138,12 @@ class SettingsPanel(QWidget):
         self.rainNote = QLabel()
         self.rainNote.setStyleSheet("color: #666;")
         self.rainNote.setMinimumHeight(self.rainNote.fontMetrics().height())
-        form.addRow(self.rainNote)
+        self.rainDefaultButton = QPushButton()
+        self.rainDefaultButton.clicked.connect(self._rain_defaults)
+        rain_reset = QHBoxLayout()
+        rain_reset.addWidget(self.rainNote, 1)
+        rain_reset.addWidget(self.rainDefaultButton)
+        form.addRow(rain_reset)
         layout.addWidget(self.rainBox, 0, 0)
 
         # ── points that hinder the flow ──
@@ -197,6 +202,16 @@ class SettingsPanel(QWidget):
             "much area drains through it to the band.",
             "D8 の流れが行き止まる窪地を、そこを通って水量計測帯へ流れる"
             "面積がこの値以上のときに数えます。"))
+        set_text(self.rainDefaultButton, "Default", "既定に戻す")
+        defaults = sources.DEFAULTS
+        self.rainDefaultButton.setToolTip(tr(
+            "Back to {:g} mm/h, {:g} mm, {:g} h, runoff {:g}, velocity {:g} "
+            "(fields taken from FOL stay).",
+            "{:g} mm/h・{:g} mm・{:g} h・流出係数 {:g}・流速係数 {:g} に"
+            "戻します（FOL から読んだ欄はそのまま）。").format(
+                defaults["rainfall_mmh"], defaults["total_mm"],
+                defaults["duration_h"], defaults["runoff"],
+                defaults["velocity_coef"]))
         set_text(self.breakDefaultButton, "Default", "既定に戻す")
         self.breakDefaultButton.setToolTip(tr(
             f"Back to {BREAK_MIN_DEFAULT:g} m².",
@@ -245,6 +260,13 @@ class SettingsPanel(QWidget):
         from_fol = getattr(self, "_fromFol", set())
         self.rainNote.setText(tr("Using FOL settings", "FOL設定を使用中")
                               if self._folFolder and from_fol else "")
+
+    def _rain_defaults(self):
+        """The rain and coefficients back to their defaults (not saved
+        until Save; the grey fields, taken from FOL, stay)."""
+        for key, spin in self.spins.items():
+            if spin.isEnabled():
+                spin.setValue(sources.DEFAULTS[key])
 
     def _changed(self, *_args):
         if self._ready:
