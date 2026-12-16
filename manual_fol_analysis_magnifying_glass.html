@@ -79,7 +79,7 @@
 <h3>ステータスのウィンドウ</h3>
 <table>
 <tr><th>タブの行</th><td>「計測」「記録」「設定」のタブ。右に <code>manual</code>（このマニュアル）。プラグイン名はウィンドウの題に出ます。以下は「計測」タブの中身です。</td></tr>
-<tr><th>地形</th><td>計算に使う DEM を一覧で選びます（下の「はじめの準備」）。いつも必要です。「路網」を使わないときは、水量計測帯を十字の位置を通る等高線に沿わせ、等高線に合わせて曲げます。</td></tr>
+<tr><th>地形</th><td>計算に使う DEM を一覧で選び、右のボタンで処理します（下の「はじめの準備」）。いつも必要です。「路網」を使わないときは、水量計測帯を十字の位置を通る等高線に沿わせ、等高線に合わせて曲げます。</td></tr>
 <tr><th>路網</th><td>チェックすると、一覧で選んだ線のレイヤーのうち、十字から一番近い線（50 m 以内）の上に、水量計測帯を線に沿わせて曲げて置きます（帯の中心は、その線の十字に一番近い点）。流れの計算には、地形で選んだ DEM を使います。</td></tr>
 <tr><th>水量計測幅</th><td>水量計測帯の長さ（帯に沿って測る）。この幅を越える水を測ります。DEM の端や、路網の線の端では、そこまでの短い帯になります。</td></tr>
 <tr><th>レンズ</th><td>大きい円の映し方。「等倍」は真下の地図をそのままの縮尺で映します。「拡大 ×2」「拡大 ×4」は拡大して映し、レンズもそれぞれ 2 割・4 割大きくなります（拡大の絵は裏で描くため、大きく動かした直後や地図が描き直された直後は、少しのあいだぼやけた絵が出ます）。「表示」は、レンズを表示する・隠す切り替えです。メイン地図から外れた所で表示し直すと、メイン地図の中央に出ます。</td></tr>
@@ -95,8 +95,8 @@
 <section>
 <h2>はじめの準備</h2>
 <ol>
-<li>「計測」タブの「地形」の一覧で<strong>計算に使う DEM</strong> を選びます。一覧には、プロジェクトのラスタのうち、1バンドで数値（8 ビットでない）のものだけが出ます。色の画像（オルソ画像など）や陰影図は出ません。傾斜や樹高のようなラスタは DEM と見分けられないので、選ぶときに確かめてください。メートル単位の投影座標系の DEM が必要です。選ぶとすぐに準備が始まります。DEM の大きさによって数秒〜数十秒かかり、その間も QGIS は使えます。大きすぎなければ全体を、大きいとき（約1600万セル超）はメイン地図に表示している範囲を読みます。次に開いたときは、前に選んだ DEM が選ばれています。</li>
-<li>「設定」タブで<strong>降雨と係数</strong>（既定 50 mm/h・100 mm・6 h・流出係数 0.8・流速係数 0.3、「既定に戻す」で戻ります。FOL から読んだ灰色の欄はそのまま）と、<strong>流量を妨げるポイント</strong>の数える大きさ（既定 50 m²、「既定に戻す」で戻ります）を決め、「保存」を押します（押すまでは「（未保存）」と出ます）。保存すると、その値で準備し直します。</li>
+<li>「計測」タブの「地形」の一覧で<strong>計算に使う DEM</strong> を選びます。一覧には、プロジェクトのラスタのうち、1バンドで数値（8 ビットでない）のものだけが出ます。色の画像（オルソ画像など）や陰影図は出ません。傾斜や樹高のようなラスタは DEM と見分けられないので、選ぶときに確かめてください。メートル単位の投影座標系の DEM が必要です。選んだだけでは何も始まりません。一覧の右の<strong>「未処理」</strong>を押すと、計算のための処理が始まります。このボタンは状態も表します：<strong>未処理</strong>（押すと処理を始めます）→<strong>処理中</strong>→<strong>処理済</strong>（計測できます）。処理の後で係数を変えると<strong>更新</strong>になり、押すとその値で処理し直します。色が付いているのは、押す必要があるときです。違うものを選んだときは、そのまま選び直せます。処理中に別の DEM を選ぶと、その処理は止まります。処理の済んだ DEM に選び直したときは、すぐに使えます（覚えているのは最後に処理した1つ）。処理は DEM の大きさによって数秒〜数十秒かかり、その間も QGIS は使えます。大きすぎなければ全体を、大きいとき（約1600万セル超）はメイン地図に表示している範囲を読みます。次に開いたときは、前に選んだ DEM が選ばれているので、「未処理」を押します。</li>
+<li>「設定」タブで<strong>降雨と係数</strong>（既定 50 mm/h・100 mm・6 h・流出係数 0.8・流速係数 0.3、「既定に戻す」で戻ります。FOL から読んだ灰色の欄はそのまま）と、<strong>流量を妨げるポイント</strong>の数える大きさ（既定 50 m²、「既定に戻す」で戻ります）を決め、「保存」を押します（押すまでは「（未保存）」と出ます）。降雨と数える大きさは、次の計測から使います（処理し直しは要りません。前の計測結果は消えます）。流出係数・流速係数を変えたときは、DEM の右のボタンが「更新」になるので、押してから計測します。</li>
 </ol>
 <h3>補足：FOL を使っている場合</h3>
 <ul>
@@ -153,7 +153,7 @@
 <li>「GeoPackage…」で、事業計画の GeoPackage を選ぶか、新しい名前を入れて作ります。</li>
 <li>「レイヤー」で記録先を選びます。新しく分けたいとき（別の路線、暗渠と横断排水など）は「新規…」で名前を付けます。</li>
 <li>「記録」を押すと、点が1つ追加され、レイヤーはプロジェクトに読み込まれます。プロジェクトに無かったレイヤーは、レイヤーパネルの一番上に置き、点を赤い丸（1.5 mm、白の縁）で描いて「No. 番号」のラベル（9 pt、白の縁取り）を付けます。ラベルは点の右を優先し、記号の縁から離して置くので、点を隠しにくくしています。込み合った所で思う位置に出ないときは、QGIS のラベルツールで動かしてください。すでにプロジェクトにあるレイヤーは、場所も見た目も変えません。</li>
-<li>点と一緒に、計測したときの集水範囲・水量計測帯・A 点も、同じ GeoPackage の magnifier_catchments という表に残します（全レイヤー分を1つの表に、レイヤー名と番号で区別）。「記録」タブで点を見るときに使います。</li>
+<li>点と一緒に、計測したときの集水範囲・水量計測帯・A 点も、同じ GeoPackage の magnifier_catchments という表に残します（全レイヤー分を1つの表に、レイヤー名と番号で区別）。「記録」タブで点を見るときと、エクスポートの地図に使います。</li>
 <li>「フォルダで開く」で、記録先の GeoPackage があるフォルダを開けます（GeoPackage を選ぶまでは押せません）。</li>
 </ol>
 <table>
@@ -172,7 +172,8 @@
 <li>「レイヤー」で選んだレイヤーの点を、番号の順に1点ずつ見ます（「計測」タブの「レイヤー」と同じ選択です）。</li>
 <li>左右の矢印で前・次の点へ送ります。最後の点の次は最初の点に、最初の点の前は最後の点に戻ります。点がメイン地図の外にあるときは地図を動かし、点を中央にします。点は赤紫の丸で示し、一瞬光らせます。</li>
 <li>点を見ているあいだ、記録したときの集水範囲（青）・水量計測帯・A 点を、計測したときと同じ形で地図とレンズに出します。「計測」タブに戻ると、そのタブの計測結果の表示に戻ります。</li>
-<li>「エクスポート…」は、レイヤーの全点のカードを PDF に書き出します（A4、1枚に3点、点の間に切り取り用の点線）。値は折り返さず1行で書き、収まらない値があるときはカード全体の文字を同じだけ小さくします。続けて、全点が収まる地図の印刷レイアウトを開くので、仕上げはそこで行います。記録のレイヤーがプロジェクトに無いときは追加します。地図の点には、PDF と見比べられるよう「No. 番号」のラベルを付けます（記録で置いたときと同じ）。</li>
+<li>「エクスポート…」は、レイヤーの全点のカードを PDF に書き出します（A4、1枚に3点、点の間に切り取り用の点線）。値は折り返さず1行で書き、収まらない値があるときはカード全体の文字を同じだけ小さくします。続けて、全点とその集水範囲が収まる地図の印刷レイアウトを開くので、仕上げはそこで行います。記録のレイヤーがプロジェクトに無いときは追加します。地図の点には、PDF と見比べられるよう「No. 番号」のラベルを付けます（記録で置いたときと同じ）。</li>
+<li>地図には、各ポイントの<strong>集水範囲</strong>を水色で重ねます。どこまでの水がその箇所へ来るのか、規模を見比べるためのものです。重なる所は濃くなり、小さい範囲を上に描きます。輪郭が破線の範囲は DEM の端で切れていて、実際はもっと広いことがあります。集水範囲は「レイヤー名 集水範囲」というレイヤーとして、レイヤーパネルのポイントのすぐ下に置きます。色は QGIS で変えられ、次のエクスポートでもそのまま使います。チェックを外してエクスポートすると、集水範囲の無い地図になります。</li>
 <li>印刷レイアウトの地図には、左下に縮尺記号（0 の左に2区切り、右に4区切り）を置きます。地図の下は出典の欄で、作った時点でレイヤーパネルに表示していたレイヤーの出典を書きます。レイヤーのメタデータに権利表記があればそれを、無ければ OpenStreetMap と地理院タイルをアドレスから見分けて書きます。後でレイヤーを入れ替えたときは、出典の欄も直してください。</li>
 <li>このタブのあいだ、レンズは隠れます。「計測」タブに戻ると、また出ます。</li>
 <li>流量は m³/10min（×600）と m³/h（×3600）の両方、集水面積は ha と m² の両方で示します。</li>
@@ -205,7 +206,7 @@
 <h2>注意</h2>
 <ul>
 <li>値は DEM と設計の降雨から推測したものです。水受けや暗渠の設計に使うときは、降雨強度や流出係数の取り方を、使う設計の基準に合わせて確認してください。</li>
-<li>大きな DEM では準備に時間とメモリが要ります（目安：400 万セルで数秒〜十数秒、約 1 GB）。FOL から来たものでない DEM が大きすぎる（約1600万セル超）ときは、メイン地図に表示している範囲だけを読むので、メイン地図を必要な範囲に合わせてから選んでください。</li>
+<li>大きな DEM では処理に時間とメモリが要ります（目安：400 万セルで数秒〜十数秒、約 1 GB）。FOL から来たものでない DEM が大きすぎる（約1600万セル超）ときは、メイン地図に表示している範囲だけを読むので、メイン地図を必要な範囲に合わせてから「未処理」を押してください。範囲を変えたいときは、地図を動かして「処理済」を押すと、処理し直します。</li>
 <li>FOL の解析フォルダは読むだけで、書き換えません。FOL の DSM が見つからないときは、流出係数を1つの値にして計算し、ウィンドウにそう表示します。</li>
 </ul>
 </section>
@@ -238,7 +239,7 @@
 <h3>The status window</h3>
 <table>
 <tr><th>Tab row</th><td>The Measure, Records and Settings tabs; at the right, <code>manual</code> (this page). The plugin name is in the window title. What follows is the Measure tab.</td></tr>
-<tr><th>Terrain / Road network</th><td>How the band is turned, and the list at the right. Terrain: along the contour at the cross; the list chooses the DEM to compute on (see "Getting ready"). Road network: along the nearest line (within 50 m) of the line layer chosen in the list; the DEM is the one chosen under Terrain.</td></tr>
+<tr><th>Terrain / Road network</th><td>How the band is turned, and the list at the right. Terrain: along the contour at the cross; the list chooses the DEM to compute on, and the button at its right processes it (see "Getting ready"). Road network: along the nearest line (within 50 m) of the line layer chosen in the list; the DEM is the one chosen under Terrain.</td></tr>
 <tr><th>Measuring width</th><td>The length of the band across the slope. The water crossing it is measured.</td></tr>
 <tr><th>Glass</th><td>How the large circle shows the map. "Actual size" shows the map under it at the same scale. "Magnify ×2" and "×4" enlarge it, and the glass grows by a fifth and by two fifths (the enlarged picture is drawn in the background: just after a long move, or after the map is drawn again, a blurred picture shows for a moment). "Show" shows or hides the glass. Shown again away from the main map, it comes to the middle of the main map.</td></tr>
 <tr><th>Display unit (m³ / L)</th><td>The button at the bottom right of the results area switches the Measure tab: Peak, Mean and A between m³/s and L/s; Total and passing volume between m³ and L (1 m³ = 1,000 L). The button shows the current unit, which is kept for the next session. Only the display changes; no new measurement is needed. GeoPackage records, the Records tab and PDF units are unchanged.</td></tr>
@@ -253,8 +254,8 @@
 <section>
 <h2>Getting ready</h2>
 <ol>
-<li>On the Measure tab, choose Terrain and, in the list at the right, the <strong>DEM to compute on</strong>. Only the project's rasters of one band of numbers (not 8-bit) are listed: colour images (such as orthophotos) and hillshades are not. Rasters such as slope or tree height cannot be told from a DEM, so check what you choose. The DEM must be in a projected CRS in metres. Preparing starts as soon as one is chosen; it takes a few seconds to a minute depending on the DEM, and QGIS stays usable. The whole DEM is read unless it is too large (about 16 million cells); then the part shown in the main map. Next time, the DEM chosen last time is chosen.</li>
-<li>On the Settings tab, set the <strong>rain and coefficients</strong> (default 50 mm/h, 100 mm, 6 h, runoff 0.8, velocity 0.3; "Default" brings them back, the grey fields taken from FOL staying) and, for <strong>points that hinder the flow</strong>, the area to count from (default 50 m²; "Default" brings it back), and press Save ("(not saved)" shows until then). Saving prepares again with the new values.</li>
+<li>On the Measure tab, choose Terrain and, in the list at the right, the <strong>DEM to compute on</strong>. Only the project's rasters of one band of numbers (not 8-bit) are listed: colour images (such as orthophotos) and hillshades are not. Rasters such as slope or tree height cannot be told from a DEM, so check what you choose. The DEM must be in a projected CRS in metres. Choosing one starts nothing: press <strong>Pending</strong> at the right of the list to process it. The button also shows the state: <strong>Pending</strong> (press to process), <strong>Busy</strong>, <strong>Done</strong> (ready to measure). When the coefficients are changed after that, it shows <strong>Update</strong>: press it to process again with them. It is coloured while it has to be pressed. After a wrong choice, just choose again; choosing another DEM while one is being processed stops that. Back on the DEM already processed, it is ready at once (only the last one processed is kept). Processing takes a few seconds to a minute depending on the DEM, and QGIS stays usable. The whole DEM is read unless it is too large (about 16 million cells); then the part shown in the main map. Next time, the DEM chosen last time is chosen; press Pending.</li>
+<li>On the Settings tab, set the <strong>rain and coefficients</strong> (default 50 mm/h, 100 mm, 6 h, runoff 0.8, velocity 0.3; "Default" brings them back, the grey fields taken from FOL staying) and, for <strong>points that hinder the flow</strong>, the area to count from (default 50 m²; "Default" brings it back), and press Save ("(not saved)" shows until then). The rain and the area to count from are used from the next measuring (nothing is processed again; the last result is cleared). When the runoff or velocity coefficient is changed, the button at the right of the DEM shows Update: press it before measuring.</li>
 </ol>
 <h3>Note: if you use FOL</h3>
 <ul>
@@ -311,7 +312,7 @@
 <li>GeoPackage…: choose the GeoPackage of the project plan, or type a new name to create it.</li>
 <li>Layer: where points go. For a new group (another road line, culverts and cross drains, …) use New… and give a name.</li>
 <li>Record adds one point; the layer is loaded into the project. A layer not yet in the project is put at the top of the layer tree, its points drawn as red circles (1.5 mm, white rim) labelled "No. n" (9 pt, white outline). The labels go to the right of the points first and keep off the markers, so that they hide no point; where points crowd and a label is not where it should be, move it with QGIS's label tools. A layer already in the project keeps its place and style.</li>
-<li>With the point, its catchment, band and point A as measured are kept in the same GeoPackage, in a table named magnifier_catchments (one table for all the layers, told apart by layer name and number). The Records tab shows them.</li>
+<li>With the point, its catchment, band and point A as measured are kept in the same GeoPackage, in a table named magnifier_catchments (one table for all the layers, told apart by layer name and number). The Records tab and the exported map show them.</li>
 <li>Open folder opens the folder of the GeoPackage the points are recorded in (it can be pressed once a GeoPackage is chosen).</li>
 </ol>
 <table>
@@ -330,7 +331,8 @@
 <li>The points of the chosen layer, one at a time, in the order of their numbers (the same layer as on the Measure tab).</li>
 <li>The arrows go to the previous or next point; after the last point comes the first again, and before the first the last. When the point is off the main map, the map moves to put it in the middle. The point is marked with a magenta circle and flashes.</li>
 <li>While a point is shown, its catchment (blue), band and point A as recorded are drawn on the map and in the glass, as when it was measured. Back on the Measure tab, the drawing of that tab's own result comes back.</li>
-<li>"Export…" writes the cards of all the points of the layer to a PDF (A4, three points a sheet, a dashed line between them to cut along). Each value is on one line: when one does not fit, the text of all the cards is made smaller alike. Then it opens a print layout whose map holds all the points, to finish there. When the layer is not in the project it is added. The points are labelled "No. n", as when recorded, to match the PDF.</li>
+<li>"Export…" writes the cards of all the points of the layer to a PDF (A4, three points a sheet, a dashed line between them to cut along). Each value is on one line: when one does not fit, the text of all the cards is made smaller alike. Then it opens a print layout whose map holds all the points and their catchments, to finish there. When the layer is not in the project it is added. The points are labelled "No. n", as when recorded, to match the PDF.</li>
+<li>The map shows the <strong>catchment</strong> of each point in light blue, to compare from how far the water comes to each. Where they lie over one another the colour is deeper, and the smaller ones are on top. A dashed outline means that the edge of the DEM cuts the catchment off: it may really be larger. They are a layer named "(layer) - catchments", put right under the points in the layer tree. Its style can be changed in QGIS and is kept at the next export; export with the layer unchecked for a map without them.</li>
 <li>The map of the print layout has a scale bar at its lower left (two segments left of 0, four right of it). Below the map are the sources of the layers shown in the layer tree when the layout is made: the rights in a layer's metadata, or else OpenStreetMap and GSI tiles told from their addresses. When the layers are changed afterwards, change the sources too.</li>
 <li>The glass is hidden while this tab is open, and comes back on the Measure tab.</li>
 <li>Flows are given in m³/10min (×600) and in m³/h (×3600), the catchment in ha and in m².</li>
@@ -362,7 +364,7 @@
 <h2>Notes</h2>
 <ul>
 <li>The values are estimates from the DEM and the design storm. For the design of water catches or culverts, check how rainfall intensity and runoff coefficients are to be chosen under the design standard you follow.</li>
-<li>Large DEMs need time and memory to prepare (roughly: 4 million cells, several seconds to a quarter minute, about 1 GB). When a DEM not from FOL is too large (about 16 million cells), only the part shown in the main map is read: set the main map to the area you need before choosing it.</li>
+<li>Large DEMs need time and memory to process (roughly: 4 million cells, several seconds to a quarter minute, about 1 GB). When a DEM not from FOL is too large (about 16 million cells), only the part shown in the main map is read: set the main map to the area you need before pressing Pending. For another area, move the map and press Done: the DEM is processed again.</li>
 <li>FOL's analysis folder is only read, never changed. When FOL's DSM cannot be found, one runoff coefficient is used and the window says so.</li>
 </ul>
 </section>

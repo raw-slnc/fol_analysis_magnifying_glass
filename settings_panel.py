@@ -104,7 +104,7 @@ RAIN_SPECS = (
 
 class SettingsPanel(QWidget):
     """The settings, as a tab of the status window. Nothing changes until
-    Save is pressed (prepareRequested: saved, then prepared again); until
+    Save is pressed (prepareRequested: saved and taken into use); until
     then "not saved" shows."""
 
     prepareRequested = pyqtSignal()
@@ -225,8 +225,11 @@ class SettingsPanel(QWidget):
         set_text(self.pendingLabel, "(not saved)", "（未保存）")
         set_text(self.prepareButton, "Save", "保存")
         self.prepareButton.setToolTip(tr(
-            "Save these settings and prepare the flow again with them.",
-            "この設定を保存し、その値で流れを準備し直します。"))
+            "Save these settings. The rain counts from the next measuring; "
+            "after a change of the coefficients, press Update at the right "
+            "of the DEM.",
+            "この設定を保存します。降雨は次の計測から使います。係数を変えた"
+            "ときは、DEM の右の「更新」を押してください。"))
         self._show_rain_note()
 
     # ── values ──

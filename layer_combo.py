@@ -49,13 +49,16 @@ class TreeOrderLayerComboBox(QComboBox):
 
     def setLayer(self, layer):
         if layer is None:
-            self.setCurrentIndex(0 if self._allowEmpty else -1)
-            return
-        if self.findData(layer.id()) < 0:
-            self.refresh()
-        index = self.findData(layer.id())
-        if index >= 0:
-            self.setCurrentIndex(index)
+            index = 0 if self._allowEmpty else -1
+        else:
+            if self.findData(layer.id()) < 0:
+                self.refresh()
+            index = self.findData(layer.id())
+            if index < 0:
+                return
+        self.setCurrentIndex(index)
+        # Also while the signals are blocked: refresh() goes by it.
+        self._index_changed()
 
     def showPopup(self):
         # The panel may have changed (order, names) since the last time.

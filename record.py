@@ -4,7 +4,8 @@
 One GeoPackage per project plan; one point layer per road line or per kind
 (culverts, cross drains). Each record is one point with the measured values.
 Its catchment, band and A are kept beside it, in one polygon table of the
-GeoPackage for all the layers (AREAS_TABLE), to be shown again on the map.
+GeoPackage for all the layers (AREAS_TABLE), to be shown again on the map
+and, as a layer of the project, on the exported map.
 """
 
 import os
@@ -14,11 +15,15 @@ from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsFeature,
+    QgsFeatureRequest,
+    QgsFillSymbol,
     QgsGeometry,
     QgsMarkerSymbol,
     QgsPointXY,
     QgsProject,
+    QgsProperty,
     QgsSingleSymbolRenderer,
+    QgsSymbolLayer,
     QgsVectorLayer,
 )
 
@@ -26,12 +31,21 @@ from qgis.PyQt.QtWidgets import QApplication
 
 from .core.gdal_scope import exceptions
 from .export import label_numbers
+from .i18n import tr
 
 # The marker of the points of a layer placed in the project.
 POINT_SIZE_MM = 1.5
 POINT_FILL = "#db1e2a"
 POINT_STROKE = "#ffffff"
 POINT_STROKE_MM = 0.2
+
+# The catchments of a layer placed in the project: the light blue they are
+# measured in, the fill thinner, as they lie over one another.
+AREA_FILL = "0,150,220,30"
+AREA_STROKE = "0,150,220,255"
+AREA_STROKE_MM = 0.35
+# The layer property telling whose catchments a layer shows.
+AREA_PROPERTY = "fol_analysis_magnifying_glass/catchments_of"
 
 # (name, OGR type). The order is the order of the columns.
 FIELDS = [
@@ -60,7 +74,8 @@ FIELDS = [
 
 # The catchments of the records of all the point layers: the catchment as
 # the geometry, the point layer and number it belongs to, the band (its
-# outline as WKT) and A, in the table's CRS.
+# outline as WKT) and A, in the table's CRS; dem_edge as in the points (1:
+# cut off by the edge of the DEM).
 AREAS_TABLE = "magnifier_catchments"
 AREA_FIELDS = [
     ("layer", ogr.OFTString),
@@ -68,6 +83,7 @@ AREA_FIELDS = [
     ("band_wkt", ogr.OFTString),
     ("a_x", ogr.OFTReal),
     ("a_y", ogr.OFTReal),
+    ("dem_edge", ogr.OFTInteger),
 ]
 
 _POINT_TYPES = {
@@ -203,11 +219,115 @@ def record(path, name, crs_wkt, x, y, values, area=None):
     layer.triggerRepaint()
     if area is not None:
         with exceptions():
-            _write_area(path, name, number, crs_wkt, area)
+            _write_area(path, name, number, crs_wkt, area,
+                        values.get("dem_edge"))
+        shown = find_areas_layer(path, name)
+        if shown is not None:
+            _refresh_areas(shown, name, _numbers(layer))
     return number
 
 
-def _write_area(path, name, number, crs_wkt, area):
+def find_areas_layer(path, name):
+    """The project's layer of the catchments of layer name, or None."""
+    want = os.path.normcase(os.path.abspath(path))
+    for layer in QgsProject.instance().mapLayers().values():
+        if isinstance(layer, QgsVectorLayer) and \
+                layer.customProperty(AREA_PROPERTY) == name and \
+                os.path.normcase(os.path.abspath(
+                    layer.source().split("|")[0])) == want:
+            return layer
+    return None
+
+
+def _numbers(layer):
+    """The numbers of the points of layer."""
+    numbers = set()
+    for feature in layer.getFeatures():
+        try:
+            numbers.add(int(_plain(feature["no"])))
+        except (TypeError, ValueError):
+            continue
+    return sorted(numbers)
+
+
+def _refresh_areas(layer, name, numbers):
+    """Show the catchments of the points numbered numbers (those of points
+    deleted since stay in the table, but are not drawn)."""
+    quoted = name.replace("'", "''")
+    listed = ", ".join(str(number) for number in numbers) or "NULL"
+    layer.setSubsetString(f"\"layer\" = '{quoted}' AND \"no\" IN ({listed})")
+    layer.dataProvider().reloadData()
+    layer.updateExtents()
+    layer.triggerRepaint()
+
+
+def style_areas(layer):
+    """Light blue, the outline dashed where the DEM's edge cuts it off; the
+    larger first, so that a catchment within another lies over it."""
+    symbol = QgsFillSymbol.createSimple({
+        "color": AREA_FILL,
+        "outline_color": AREA_STROKE,
+        "outline_width": str(AREA_STROKE_MM),
+        "outline_width_unit": "MM",
+    })
+    symbol.symbolLayer(0).setDataDefinedProperty(
+        QgsSymbolLayer.Property.StrokeStyle,
+        QgsProperty.fromExpression(
+            "if(\"dem_edge\" = 1, 'dash', 'solid')"))
+    renderer = QgsSingleSymbolRenderer(symbol)
+    renderer.setOrderBy(QgsFeatureRequest.OrderBy([
+        QgsFeatureRequest.OrderByClause("area(@geometry)", False)]))
+    renderer.setOrderByEnabled(True)
+    layer.setRenderer(renderer)
+
+
+def project_areas_layer(path, name):
+    """The catchments of layer name as a layer of the project, added right
+    under the points when missing (one already there keeps its style and
+    place). None when no catchment was kept."""
+    points = project_layer(path, name)
+    numbers = _numbers(points)
+    areas = read_areas(path, name)
+    if not any(number in areas and areas[number][1] is not None
+               for number in numbers):
+        return None
+    layer = find_areas_layer(path, name)
+    if layer is not None:
+        _refresh_areas(layer, name, numbers)
+        return layer
+    with exceptions():
+        ds = ogr.Open(path, 1)
+        _add_area_fields(ds.GetLayerByName(AREAS_TABLE))
+        ds = None
+    layer = QgsVectorLayer(
+        f"{path}|layername={AREAS_TABLE}",
+        tr(f"{name} - catchments", f"{name} 集水範囲"), "ogr")
+    if not layer.isValid():
+        raise RuntimeError("The catchments could not be opened.")
+    layer.setCustomProperty(AREA_PROPERTY, name)
+    _refresh_areas(layer, name, numbers)
+    style_areas(layer)
+    project = QgsProject.instance()
+    project.addMapLayer(layer, False)
+    root = project.layerTreeRoot()
+    node = root.findLayer(points.id())
+    parent = node.parent() if node is not None else root
+    index = parent.children().index(node) + 1 if node is not None else 0
+    parent.insertLayer(index, layer)
+    return layer
+
+
+def _add_area_fields(table):
+    """Add to the table of the catchments the fields it lacks."""
+    defn = table.GetLayerDefn()
+    existing = {defn.GetFieldDefn(i).GetName()
+                for i in range(defn.GetFieldCount())}
+    for field, kind in AREA_FIELDS:
+        if field not in existing:
+            table.CreateField(ogr.FieldDefn(field, kind))
+
+
+def _write_area(path, name, number, crs_wkt, area, dem_edge=None):
     """Keep the area of record number of layer name (in place of one of
     the same number, left by a point deleted since)."""
     ds = ogr.Open(path, 1)
@@ -217,8 +337,7 @@ def _write_area(path, name, number, crs_wkt, area):
         srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
         table = ds.CreateLayer(AREAS_TABLE, srs, ogr.wkbMultiPolygon,
                                options=["GEOMETRY_NAME=geom", "FID=fid"])
-        for field, kind in AREA_FIELDS:
-            table.CreateField(ogr.FieldDefn(field, kind))
+    _add_area_fields(table)
     table_wkt = table.GetSpatialRef().ExportToWkt()
     xform = None
     source = QgsCoordinateReferenceSystem.fromWkt(crs_wkt)
@@ -241,6 +360,8 @@ def _write_area(path, name, number, crs_wkt, area):
     feature = ogr.Feature(table.GetLayerDefn())
     feature.SetField("layer", name)
     feature.SetField("no", int(number))
+    if dem_edge is not None:
+        feature.SetField("dem_edge", int(dem_edge))
     band = area.get("band")
     if band:
         outline = QgsGeometry.fromPolygonXY(

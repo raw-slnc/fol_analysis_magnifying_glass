@@ -265,6 +265,23 @@ DEM_TYPES = (Qgis.DataType.Int16, Qgis.DataType.UInt16, Qgis.DataType.Int32,
              Qgis.DataType.Float64)
 
 
+# The states of the button right of the Terrain list: nothing chosen, to be
+# processed, under way, done, and done with coefficients changed since.
+PROCESS_STATES = {
+    "none": ("", ""),
+    "pending": ("Pending", "未処理"),
+    "busy": ("Busy", "処理中"),
+    "done": ("Done", "処理済"),
+    "update": ("Update", "更新"),
+}
+# While it has to be pressed.
+PROCESS_CALL_STYLE = (
+    "QToolButton { background: #ffe9b8; color: #5a3a00; "
+    "border: 1px solid #c9962e; border-radius: 3px; }"
+    "QToolButton:hover { background: #ffdf98; }"
+    "QToolButton:pressed { background: #f5cf7c; }")
+
+
 def _may_be_dem(layer):
     """A raster that can be chosen in the Terrain list: a layer of an FOL
     analysis (any of its rasters gives the analysis's DEM), or one band of
@@ -418,6 +435,12 @@ class StatusWindow(QDialog):
         # again on coming back from the Records tab.
         self._resultShapes = None
         self._worker = None
+        self._preparingId = ""      # the layer the worker prepares
+        # The last preparation (layer id, model, source, coefficients):
+        # ready again when its DEM is chosen again.
+        self._prepared = None
+        self._preparingCoefs = None
+        self._modelCoefs = None     # the coefficients in the model
         self._closing = False
         self._point = None          # main map point under the lens
         self.gpkgPath = ""
@@ -503,6 +526,11 @@ class StatusWindow(QDialog):
         self.demCombo = _fixed_combo(TreeOrderLayerComboBox())
         self.demCombo.setFilters(Qgis.LayerFilter.RasterLayer)
         self.demCombo.setAllowEmptyLayer(True)
+        # Choosing a DEM starts nothing: this does, so that a wrong choice
+        # costs no wait.
+        # It shows how far the DEM is (PROCESS_STATES).
+        self.prepareButton = QToolButton()
+        self.prepareButton.clicked.connect(self._prepare)
         self.roadCombo = _fixed_combo(QgsMapLayerComboBox())
         self.roadCombo.setFilters(Qgis.LayerFilter.LineLayer)
         self.roadCombo.setEnabled(False)
@@ -510,6 +538,7 @@ class StatusWindow(QDialog):
         self.roadCombo.layerChanged.connect(self._inputs_changed)
         mode.addWidget(self.terrainLabel)
         mode.addWidget(self.demCombo, 1)
+        mode.addWidget(self.prepareButton)
         mode.addSpacing(8)
         mode.addWidget(self.roadCheck)
         mode.addWidget(self.roadCombo, 1)
@@ -672,6 +701,11 @@ class StatusWindow(QDialog):
         bottom.addStretch(1)
         bottom.addWidget(self.inscription)
         layout.addLayout(bottom)
+        # A dialog presses its first button on Enter (the GeoPackage's here),
+        # also when Enter only ends typing a number: none is to be pressed.
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+            button.setDefault(False)
 
     def _build_records(self, page):
         """The Records tab: the points of the layer, one at a time."""
@@ -801,6 +835,8 @@ class StatusWindow(QDialog):
             "The DEM to compute the flow on (one-band rasters of numbers "
             "only).",
             "流れを計算する DEM（1バンドの数値のラスタだけが出ます）。"))
+        self._size_process_button()
+        self._update_process_button()
         set_text(self.widthLabel, "Measuring width", "水量計測幅")
         self.widthSpin.setToolTip(tr(
             "Length of the band across the slope. The water crossing it is "
@@ -980,11 +1016,7 @@ class StatusWindow(QDialog):
         self.glass.set_bounds(desktop_available_rect(), self._map_middle())
         self.glass.show()
         self._follow()
-        if self.model is None and self._worker is None:
-            if self.demCombo.currentLayer() is not None:
-                self._prepare()
-            else:
-                self._show_ready()
+        self._show_ready()
 
     def _map_middle(self):
         """The main map's global centre, independent of this window's monitor."""
@@ -1237,7 +1269,19 @@ class StatusWindow(QDialog):
         return x, y, line, (None if line is not None else "flat")
 
     def _problem_text(self, problem):
+        if problem == "not_ready":
+            problem = {"busy": "busy", "pending": "pending"}.get(
+                self._process_state(), problem)
         return {
+            "busy": tr("Processing the DEM…", "DEM を処理しています…"),
+            "pending": tr("The DEM is not processed yet: press Pending at "
+                          "its right.",
+                          "DEM は未処理です。右の「未処理」を押すと、処理を"
+                          "始めます。"),
+            "update": tr("The coefficients have changed: press Update at "
+                         "the right of the DEM.",
+                         "係数が変わりました。DEM の右の「更新」を押して"
+                         "ください。"),
             "not_ready": tr("Choose the DEM in the Terrain list (FOL's "
                             "layers are there too).",
                             "「地形」の一覧で DEM を選んでください（FOL の"
@@ -1248,8 +1292,8 @@ class StatusWindow(QDialog):
                           "上へ動かしてください。"),
             "no_glass": tr("The glass is hidden: press Show.",
                            "レンズが隠れています。「表示」を押してください。"),
-            "outside": tr("The lens centre is outside the prepared DEM.",
-                          "レンズの中心が、準備した DEM の外にあります。"),
+            "outside": tr("The lens centre is outside the processed DEM.",
+                          "レンズの中心が、処理した DEM の外にあります。"),
             "no_road": tr(f"No line of the road layer within "
                           f"{ROAD_SEARCH_M:g} m of the point.",
                           f"地点から {ROAD_SEARCH_M:g} m 以内に路網の線が"
@@ -1295,6 +1339,9 @@ class StatusWindow(QDialog):
                 self.widthSpin.value())
 
     def _measure(self):
+        if self._process_state() == "update":
+            self._status(self._problem_text("update"))
+            return
         x, y, line, problem = self._band()
         if problem:
             self._status(self._problem_text(problem))
@@ -1395,13 +1442,16 @@ class StatusWindow(QDialog):
         if self.model is None:
             self._status(self._problem_text("not_ready"))
             return
+        if self._process_state() == "update":
+            self._status(self._problem_text("update"))
+            return
         if self.result is not None:
             return
         source = self.source or {}
         # The data's name is in the Terrain list: not repeated here.
         text = tr(f"Ready ({self.model.cell:g} m cells). Put the glass on "
                   "the point and press Measure.",
-                  f"準備完了（セル {self.model.cell:g} m）。レンズを地点に"
+                  f"処理済（セル {self.model.cell:g} m）。レンズを地点に"
                   "合わせて「計測」を押してください。")
         if source.get("dsm_note") == "missing":
             text += tr(" No DSM: one runoff coefficient.",
@@ -1418,13 +1468,21 @@ class StatusWindow(QDialog):
         box.exec()
 
     def _apply_settings(self):
-        """Prepare with the Settings tab's values."""
+        """Take the Settings tab's values. The rain and the area of the
+        hindering points count from the next measuring; the coefficients
+        are in the model, so a change of them asks for Update."""
+        before = (self.rain, self.config["break_min_m2"])
         self.config = self.settingsPanel.accepted_config()
         save_config(self.config)
         self.settingsPanel.set_config(
             self.config, fol_analysis_of(self.demCombo.currentLayer()))
         self.tabs.setCurrentIndex(0)
-        self._prepare()
+        self._rain_of(self.demCombo.currentLayer())
+        if (self.rain, self.config["break_min_m2"]) != before:
+            self._clear_result()
+        self._update_process_button()
+        self._show_ready()
+        self._update_preview()
 
     # ── the DEM (the Terrain list) ──
 
@@ -1445,6 +1503,14 @@ class StatusWindow(QDialog):
         self.demCombo.blockSignals(False)
         self.demCombo.layerChanged.connect(self._dem_chosen)
         self._remember_dem(layer)
+        self._rain_of(layer)
+        self._update_process_button()
+
+    def _rain_of(self, layer):
+        """Take and show the rain that goes with layer."""
+        self.rain, self.rainFromFol = effective_rain(
+            self.config, fol_analysis_of(layer))
+        self._show_rain()
 
     def _remember_dem(self, layer):
         self.config["dem_layer_id"] = layer.id() if layer else ""
@@ -1452,18 +1518,99 @@ class StatusWindow(QDialog):
         self.settingsPanel.set_config(self.config, fol_analysis_of(layer))
 
     def _dem_chosen(self, layer):
-        """A DEM was chosen in the Terrain list: prepare it."""
+        """A DEM was chosen in the Terrain list. Nothing starts until the
+        button at its right is pressed; the DEM processed last is ready at
+        once."""
         self._remember_dem(layer)
-        if layer is not None and self.isVisible():
-            self._prepare()
+        self._stop_worker()
+        self._clear_model()
+        self._rain_of(layer)
+        if self._prepared is not None:
+            layer_id = self._prepared[0]
+            if QgsProject.instance().mapLayer(layer_id) is None:
+                self._prepared = None       # its layer is gone
+            elif layer is not None and layer.id() == layer_id:
+                (_id, self.model, self.source,
+                 self._modelCoefs) = self._prepared
+                self._show_rain()
+        self._update_process_button()
+        self._show_ready()
+        self._update_preview()
 
-    def _prepare(self):
+    # ── the button of the DEM ──
+
+    def _coefs(self):
+        """The coefficients in use, which the model is made with."""
+        return (self.rain["runoff"], self.rain["velocity_coef"])
+
+    def _process_state(self):
+        """The key of PROCESS_STATES."""
         if self._worker is not None:
-            self._worker.stop()
-            self._worker.wait(10000)
-            self._worker = None
-        # Free the old model first: the new one may be large.
+            return "busy"
+        if self.demCombo.currentLayer() is None:
+            return "none"
+        if self.model is None:
+            return "pending"
+        return "done" if self._modelCoefs == self._coefs() else "update"
+
+    def _size_process_button(self):
+        """As wide as its widest text in either language: the lists beside
+        it never move."""
+        button = self.prepareButton
+        button.ensurePolished()
+        metrics = button.fontMetrics()
+        button.setFixedWidth(14 + max(
+            metrics.horizontalAdvance(text)
+            for texts in PROCESS_STATES.values() for text in texts))
+        button.setFixedHeight(self.demCombo.sizeHint().height())
+
+    def _update_process_button(self):
+        state = self._process_state()
+        button = self.prepareButton
+        button.setText(tr(*PROCESS_STATES[state]))
+        button.setEnabled(state not in ("none", "busy"))
+        style = PROCESS_CALL_STYLE if state in ("pending", "update") else ""
+        if button.styleSheet() != style:
+            button.setStyleSheet(style)
+        button.setToolTip(wrapped_tip({
+            "none": tr("Choose the DEM first.", "先に DEM を選んでください。"),
+            "pending": tr(
+                "The DEM is not processed yet: press to process it (weak "
+                "smoothing, flow directions, …). Needed before measuring.",
+                "DEM はまだ処理していません。押すと処理（弱いならし・流れの"
+                "向きなど）を始めます。計測の前に必要です。"),
+            "busy": tr("The DEM is being processed.",
+                       "DEM を処理しています。"),
+            "done": tr(
+                "The DEM is processed. Press to process it again (a large "
+                "DEM: the part now shown in the main map).",
+                "DEM は処理済みです。押すと処理し直します（大きい DEM では、"
+                "いまメイン地図に表示している範囲）。"),
+            "update": tr(
+                "The runoff or velocity coefficient has changed: press to "
+                "process the DEM again with it.",
+                "流出係数か流速係数が変わりました。押すと、その値で DEM を"
+                "処理し直します。"),
+        }[state]))
+
+    def _stop_worker(self):
+        """Stop the preparation under way; what it still sends is ignored
+        (see _prepare_done)."""
+        if self._worker is None:
+            return
+        worker, self._worker = self._worker, None
+        worker.stop()
+        worker.wait(10000)
+        self.progress.hide()
+        self.measureButton.setEnabled(True)
+        self._update_process_button()
+
+    def _clear_model(self):
+        """No DEM ready, and no result of the one before."""
         self.model = None
+        self._clear_result()
+
+    def _clear_result(self):
         self.result = None
         self._resultShapes = None
         for overlay in self.overlays:
@@ -1473,7 +1620,14 @@ class StatusWindow(QDialog):
         self.hinderLabel.setText("")
         self.edgeLabel.setText("")
         self.recordButton.setEnabled(False)
+
+    def _prepare(self, *_args):
+        self._stop_worker()
+        # Free the old model first: the new one may be large.
+        self._prepared = None
+        self._clear_model()
         config = self.config
+        self._update_process_button()
         layer = self.demCombo.currentLayer()
         if layer is None:
             self._status(self._problem_text("not_ready"))
@@ -1523,16 +1677,21 @@ class StatusWindow(QDialog):
             "velocity_coef": self.rain["velocity_coef"],
         }
         self._show_rain()
+        self._preparingId = layer.id()
+        self._preparingCoefs = self._coefs()
         self._worker = PrepareWorker(load, options, self)
         self._worker.progressed.connect(self._prepare_progress)
         self._worker.finishedWork.connect(self._prepare_done)
         self.progress.setValue(0)
         self.progress.show()
         self.measureButton.setEnabled(False)
-        self._status(tr("Preparing the flow…", "流れを準備しています…"))
+        self._update_process_button()
+        self._status(self._problem_text("busy"))
         self._worker.start()
 
     def _prepare_progress(self, fraction, stage):
+        if self._worker is None or self.sender() is not self._worker:
+            return      # of a stopped preparation
         self.progress.setValue(int(fraction * 1000))
         stages = {
             "read": tr("Reading the DEM…", "DEM を読んでいます…"),
@@ -1541,8 +1700,10 @@ class StatusWindow(QDialog):
             "directions": tr("Finding the flow directions…",
                              "流れる向きを求めています…"),
             "routing": tr("Following the flow…", "流れをたどっています…"),
-            "fill": tr("Letting the water pass the hollows…",
-                       "窪地を水が通過するようにしています…"),
+            "fill": tr("Letting the water pass the hollows and fine "
+                       "unevenness in the data…",
+                       "データ上の窪地や微細な凹凸を水が通過するようにして"
+                       "います…"),
             "shares": tr("Sharing the flow among the slopes…",
                          "流れを斜面に分けています…"),
         }
@@ -1563,9 +1724,9 @@ class StatusWindow(QDialog):
             "outside": tr("The main map shows no part of the DEM.",
                           "メイン地図に DEM が表示されていません。"),
             "too_large": tr("The DEM in the main map is too large: zoom in "
-                            "and prepare again.",
+                            "and process it again.",
                             "メイン地図の範囲の DEM が大きすぎます。拡大して"
-                            "もう一度準備してください。"),
+                            "もう一度処理してください。"),
             "memory": tr("Not enough memory for this DEM: use a smaller "
                          "area.",
                          "この DEM にはメモリが足りません。範囲を小さく"
@@ -1578,20 +1739,22 @@ class StatusWindow(QDialog):
 
     def _prepare_done(self, model, source, error, details):
         worker = self._worker
+        if worker is None or self.sender() is not worker:
+            return      # of a stopped preparation
         self._worker = None
-        if worker is not None:
-            worker.wait()
-            worker.deleteLater()
+        worker.wait()
+        worker.deleteLater()
         self.progress.hide()
         self.measureButton.setEnabled(True)
+        self._update_process_button()
         if self._closing and model is None:
             return
         if error == "cancelled":
-            self._status(tr("Preparation stopped.", "準備を止めました。"))
+            self._status(tr("Processing stopped.", "処理を止めました。"))
             return
         if error == "error":
-            self._status(tr("The preparation failed.",
-                            "準備に失敗しました。"))
+            self._status(tr("The processing failed.",
+                            "処理に失敗しました。"))
             self._warn(details[-3000:])
             return
         if error:
@@ -1599,6 +1762,10 @@ class StatusWindow(QDialog):
             return
         self.model = model
         self.source = source
+        self._modelCoefs = self._preparingCoefs
+        self._prepared = (self._preparingId, model, source,
+                          self._modelCoefs)
+        self._update_process_button()
         self._show_rain()
         self._show_ready()
         self._update_preview()
@@ -1829,8 +1996,9 @@ class StatusWindow(QDialog):
 
     def _export(self):
         """The cards of all the points of the layer as a PDF (three points a
-        sheet), then a print layout with a map of all the points (the layer
-        is added to the project when it is not there)."""
+        sheet), then a print layout with a map of all the points and their
+        catchments (the layers are added to the project when they are not
+        there)."""
         name = self.layerCombo.currentText().strip()
         if not self.records or not self.gpkgPath or not name:
             self._status(tr("No points to export.", "書き出す点がありません。"))
@@ -1875,7 +2043,8 @@ class StatusWindow(QDialog):
             exporter.label_numbers(layer, family)
             layout = exporter.map_layout(
                 layer, exporter.unique_layout_name(f"{TITLE} - {name}"),
-                f"{TITLE}  ·  {name}", family)
+                f"{TITLE}  ·  {name}", family,
+                recorder.project_areas_layer(self.gpkgPath, name))
         except RuntimeError as exc:
             self._warn(tr(f"The print layout could not be made: {exc}",
                           f"印刷レイアウトを作れませんでした：{exc}"))

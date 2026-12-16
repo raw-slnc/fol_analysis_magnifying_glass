@@ -240,6 +240,7 @@ LAYOUT_MARGIN_MM = 10.0
 LAYOUT_TITLE_MM = 10.0
 # The strip below the map for the sources of the layers drawn on it.
 LAYOUT_CREDITS_MM = 6.0
+AREAS_NOTE_PT = 8
 CREDITS_PT = 7.0
 # The labels of the numbers of the points on the map.
 LABEL_PT = 9.0
@@ -314,10 +315,11 @@ def label_numbers(layer, family):
     layer.triggerRepaint()
 
 
-def map_layout(layer, name, title, family):
+def map_layout(layer, name, title, family, areas=None):
     """A print layout (A4 landscape) with a title, a map showing all the
-    points of layer (a scale bar at its lower left) and, below it, the
-    sources of the layers drawn on the map; added to the project. Returns
+    points of layer and their catchments (the layer areas, or None; what
+    they are is told at the right of the title; a scale bar at its lower
+    left) and, below it, the sources of the layers drawn on the map; added to the project. Returns
     the layout."""
     project = QgsProject.instance()
     layout = QgsPrintLayout(project)
@@ -339,6 +341,13 @@ def map_layout(layer, name, title, family):
     label.attemptMove(QgsLayoutPoint(LAYOUT_MARGIN_MM, LAYOUT_MARGIN_MM, mm))
     label.attemptResize(QgsLayoutSize(width, LAYOUT_TITLE_MM, mm))
 
+    node = project.layerTreeRoot().findLayer(areas.id()) \
+        if areas is not None else None
+    if node is None or not node.isVisible():
+        areas = None        # unchecked: not on the map
+    if areas is not None:
+        _areas_note(layout, areas, family, size.width())
+
     item = QgsLayoutItemMap(layout)
     layout.addLayoutItem(item)
     top = LAYOUT_MARGIN_MM + LAYOUT_TITLE_MM + 2.0
@@ -347,7 +356,7 @@ def map_layout(layer, name, title, family):
     item.attemptResize(QgsLayoutSize(width, bottom - top, mm))
     item.setFrameEnabled(True)
     item.setCrs(project.crs())
-    extent = _points_extent(layer, project)
+    extent = _points_extent(layer, project, areas)
     item.zoomToExtent(extent)
 
     _scale_bar(layout, item, LAYOUT_MARGIN_MM, bottom)
@@ -367,6 +376,31 @@ def map_layout(layer, name, title, family):
         source.attemptResize(QgsLayoutSize(width, LAYOUT_CREDITS_MM, mm))
     project.layoutManager().addLayout(layout)
     return layout
+
+
+def _areas_note(layout, areas, family, page_width):
+    """What the light blue is, at the right end of the title's line."""
+    cut = any(feature["dem_edge"] == 1 for feature in areas.getFeatures())
+    note = tr("Light blue: the catchment of each point",
+              "水色：各ポイントの集水範囲")
+    if cut:
+        note += tr(" (dashed: cut off by the edge of the DEM)",
+                   "（破線：DEM の端で切れているもの）")
+    label = QgsLayoutItemLabel(layout)
+    label.setText(note)
+    text = QgsTextFormat()
+    text.setFont(_font(family, AREAS_NOTE_PT))
+    text.setSize(AREAS_NOTE_PT)
+    text.setColor(NOTE_COLOR)
+    label.setTextFormat(text)
+    label.setHAlign(Qt.AlignmentFlag.AlignRight)
+    label.setVAlign(Qt.AlignmentFlag.AlignBottom)
+    layout.addLayoutItem(label)
+    width = (page_width - 2 * LAYOUT_MARGIN_MM) / 2.0
+    mm = Qgis.LayoutUnit.Millimeters
+    label.attemptMove(QgsLayoutPoint(
+        page_width - LAYOUT_MARGIN_MM - width, LAYOUT_MARGIN_MM, mm))
+    label.attemptResize(QgsLayoutSize(width, LAYOUT_TITLE_MM, mm))
 
 
 def _scale_bar(layout, item, left, bottom):
@@ -437,12 +471,21 @@ def _layer_credits(layer):
             if part in source][:1]
 
 
-def _points_extent(layer, project):
-    layer.updateExtents()
-    extent = QgsRectangle(layer.extent())
-    if layer.crs() != project.crs():
-        extent = QgsCoordinateTransform(
-            layer.crs(), project.crs(), project).transformBoundingBox(extent)
+def _points_extent(layer, project, areas=None):
+    """The points and their catchments (areas), with room around them."""
+    extent = None
+    for part in (layer, areas):
+        if part is None:
+            continue
+        part.updateExtents()
+        box = QgsRectangle(part.extent())
+        if part.crs() != project.crs():
+            box = QgsCoordinateTransform(
+                part.crs(), project.crs(), project).transformBoundingBox(box)
+        if extent is None:
+            extent = box
+        else:
+            extent.combineExtentWith(box)
     least = MAP_MIN_M / 111000.0 if project.crs().isGeographic() \
         else MAP_MIN_M
     width = max(extent.width() * (1.0 + 2 * MAP_PAD), least)
